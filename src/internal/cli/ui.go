@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -166,6 +167,12 @@ func serveUI(cmd *cobra.Command, o uiOptions, plan uiPlan) error {
 	if err != nil {
 		return fmt.Errorf("cannot bind %s: %w\nAnother `labctl ui` may already be running - stop it first (e.g. pkill -f 'labctl ui'), or choose another --port", plan.addr, err)
 	}
+	defer ln.Close()
+	if plan.certFile != "" {
+		if _, err := tls.LoadX509KeyPair(plan.certFile, plan.keyFile); err != nil {
+			return fmt.Errorf("loading TLS certificate: %w", err)
+		}
+	}
 
 	uiFS := plan.uiFS
 
@@ -183,16 +190,12 @@ func serveUI(cmd *cobra.Command, o uiOptions, plan uiPlan) error {
 	// Print which UI build is served, so an old one is easy to spot.
 	fmt.Fprintf(out, "Serving %s\n", server.UIInfo())
 	// The port is bound, so the page loads as soon as the browser asks for it.
-	go startBrowser(plan.urls[0])
+	go openBrowser(plan.urls[0])
 	if plan.certFile != "" {
 		return server.ServeTLSListener(cmd.Context(), ln, plan.certFile, plan.keyFile)
 	}
 	return server.ServeListener(cmd.Context(), ln)
 }
-
-// startBrowser opens url in the user's browser. It is a variable so tests can
-// record the call without launching a browser.
-var startBrowser = openBrowser
 
 // uiDistFS returns the dist/ subtree of the embedded UI, or an error naming
 // `make cli-build` if the embed is broken.
