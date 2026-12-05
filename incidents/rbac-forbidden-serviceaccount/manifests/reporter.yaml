@@ -1,0 +1,80 @@
+# A small reporter that lists the app's pods and services every 10 seconds and
+# exits on the first API error. Applied by inject.sh, which fills in the
+# placeholders.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ops
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pod-reporter
+  namespace: ops
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pod-reporter
+  namespace: ${TARGET_NAMESPACE}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pod-reporter
+  namespace: ${TARGET_NAMESPACE}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pod-reporter
+subjects:
+  - kind: ServiceAccount
+    name: pod-reporter
+    namespace: ops
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pod-reporter
+  namespace: ops
+  labels:
+    app.kubernetes.io/name: pod-reporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pod-reporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pod-reporter
+    spec:
+      serviceAccountName: pod-reporter
+      containers:
+        - name: reporter
+          image: ${REPORTER_IMAGE}
+          env:
+            - name: APP_NAMESPACE
+              value: ${TARGET_NAMESPACE}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              while true; do
+                pods="$(kubectl get pods -n "$APP_NAMESPACE" --no-headers)" || exit 1
+                kubectl get services -n "$APP_NAMESPACE" --no-headers >/dev/null || exit 1
+                echo "$(date -u +%H:%M:%S) $APP_NAMESPACE: $(echo "$pods" | wc -l) pods"
+                sleep 10
+              done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

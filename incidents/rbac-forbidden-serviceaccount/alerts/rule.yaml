@@ -1,0 +1,25 @@
+# Applied by inject.sh into the monitoring namespace; the `release:
+# prometheus` label is required by kube-prometheus-stack's rule selector,
+# and the `labfault` alert label routes it to the pager.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: labfault-rbac-forbidden-serviceaccount
+  labels:
+    release: prometheus
+    labfault: "true"
+spec:
+  groups:
+    - name: labfault-rbac-forbidden-serviceaccount
+      rules:
+        # A reporter that exits on every API error is never Ready between
+        # restarts, which kube-state-metrics reports as an unavailable replica.
+        - alert: LabFaultReporterUnavailable
+          expr: max(kube_deployment_status_replicas_unavailable{namespace="ops", deployment="pod-reporter"}) > 0
+          for: 1m
+          labels:
+            labfault: "true"
+            severity: warning
+          annotations:
+            summary: "pod-reporter in ops has no available replica"
+            description: "The Deployment pod-reporter in namespace ops keeps restarting. Read its logs for the error."

@@ -191,6 +191,19 @@ case "$*" in
     ;;
   *"create -f -"*) cat >>"$STUB_DIR/created.yaml" ;;
 
+  # rbac-forbidden-serviceaccount: RB_SUBJECT is the ServiceAccount the
+  # pod-reporter RoleBinding names, if there is one; OPS_CRBS the ClusterRoleBindings
+  # and OPS_RBS the app's RoleBindings that name an account in ops; REPORTER_LOG
+  # what the reporter logged last
+  *"get rolebinding pod-reporter"*) printf '%s' "${RB_SUBJECT-}" ;;
+  *"get rolebinding -o go-template"*) printf '%s' "${OPS_RBS-}" ;;
+  *"get namespace ops -o jsonpath"*) printf '%s' "${OPS_NS_PHASE-}" ;;
+  *"get namespace ops"*) [ -n "${OPS_NS_PHASE-}" ] && [ -z "${OPS_NS_GONE-}" ] || exit 1 ;;
+  *"get clusterrolebinding"*"go-template"*) printf '%s' "${OPS_CRBS-}" ;;
+  *"logs deploy/pod-reporter"*) printf '%s' "${REPORTER_LOG-}" ;;
+  *"get pods -l app.kubernetes.io/name=pod-reporter"*) printf '%s' "${REPORTER_RESTARTS-1}" ;;
+
+
   # stray-pod-behind-service
   *"get pod cart-debug"*) if [ -n "${STRAY_POD-}" ]; then echo "pod/cart-debug"; else exit 1; fi ;;
   *"get deploy"*'containers[0].image}'*) printf '%s' "${IMAGE-registry.lab:5000/shop/cart:v1.4.0}" ;;
@@ -231,6 +244,7 @@ cpu-throttling|set resources deploy/cart --limits=cpu=
 dns-egress-blocked|apply -n shop -f -
 webhook-cert-expired|-n shop rollout restart deploy/cart
 tls-cert-renewal-failed|-n shop create secret tls cart-tls-secret
+rbac-forbidden-serviceaccount|-n shop patch rolebinding pod-reporter --type=json
 stray-pod-behind-service|run cart-debug
 EOF
 }
@@ -1816,4 +1830,150 @@ STUB
   assert_called kubectl "-n shop delete certificate cart-tls --ignore-not-found"
   assert_called kubectl "-n shop delete secret cart-tls-secret --ignore-not-found"
   assert_called kubectl "-n kube-system delete configmap labfault-tls-cert-renewal-failed --ignore-not-found"
+}
+
+# ── rbac-forbidden-serviceaccount ─────────────────────────────────────────────
+
+@test "rbac-forbidden-serviceaccount: inject runs the reporter as its own account under a Role that grants it" {
+  : >"$STUB_DIR/applied.yaml"
+  inject rbac-forbidden-serviceaccount
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  applied="$STUB_DIR/applied.yaml"
+  grep -q 'serviceAccountName: pod-reporter' "$applied"
+  grep -q 'namespace: shop' "$applied"
+  grep -q 'APP_NAMESPACE' "$applied"
+  grep -q 'name: ops' "$applied"
+  grep -q 'resources: \["pods"\]' "$applied"
+  grep -q 'verbs: \["list"\]' "$applied"
+  if grep -q '\${' "$applied"; then false; fi
+}
+
+@test "rbac-forbidden-serviceaccount: inject pins the reporter's image to the lab's kubectl version" {
+  : >"$STUB_DIR/applied.yaml"
+  inject rbac-forbidden-serviceaccount
+  version="$(sed -n 's/^KUBECTL_VERSION=//p' "$ROOT/config/versions.env" | head -1)"
+  grep -q "image: alpine/k8s:$version\$" "$STUB_DIR/applied.yaml"
+}
+
+@test "rbac-forbidden-serviceaccount: inject breaks the grant by naming the default account in the binding" {
+  inject rbac-forbidden-serviceaccount
+  [ "$status" -eq 0 ]
+  patch="$(calls_for kubectl | grep -F "patch rolebinding pod-reporter")"
+  [[ "$patch" == *'"name":"default","namespace":"ops"'* ]] || false
+  [[ "$patch" != *'"name":"pod-reporter"'* ]] || false
+}
+
+@test "rbac-forbidden-serviceaccount: inject records what resolve needs before it creates anything" {
+  inject rbac-forbidden-serviceaccount
+  record="$(calls_for kubectl | grep -F "create configmap labfault-rbac-forbidden-serviceaccount")"
+  [[ "$record" == *"--from-literal=namespace=ops"* ]] || false
+  [[ "$record" == *"--from-literal=appnamespace=shop"* ]] || false
+  [[ "$record" == *"--from-literal=rolebinding=pod-reporter"* ]] || false
+  saved="$(line_of "create configmap labfault-rbac-forbidden-serviceaccount")"
+  created="$(calls_for kubectl | grep -n -- "apply -f -" | sed -n 2p | cut -d: -f1)"
+  [ "$saved" -lt "$created" ]
+}
+
+@test "rbac-forbidden-serviceaccount: inject waits for the reporter to report before it breaks the grant" {
+  FAULT_WAIT_SECONDS=4 REPORTER_LOG="10:00:00 shop: 2 pods" inject rbac-forbidden-serviceaccount
+  [ "$status" -eq 0 ]
+  logged="$(line_of "logs deploy/pod-reporter")"
+  patched="$(line_of "patch rolebinding pod-reporter")"
+  [ -n "$logged" ] && [ "$logged" -lt "$patched" ]
+}
+
+@test "rbac-forbidden-serviceaccount: a second inject changes nothing" {
+  RECORD_namespace=ops RB_SUBJECT=default inject rbac-forbidden-serviceaccount
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already injected"* ]] || false
+  refute_called kubectl "apply"
+  refute_called kubectl "patch"
+  refute_called kubectl "create configmap"
+}
+
+@test "rbac-forbidden-serviceaccount: inject breaks the grant again after the learner fixed the subject" {
+  RECORD_namespace=ops OPS_NS_PHASE=Active RB_SUBJECT=pod-reporter inject rbac-forbidden-serviceaccount
+  [ "$status" -eq 0 ]
+  assert_called kubectl "-n shop patch rolebinding pod-reporter --type=json"
+}
+
+@test "rbac-forbidden-serviceaccount: inject refuses a pod-reporter RoleBinding it did not create" {
+  RB_SUBJECT=pod-reporter inject rbac-forbidden-serviceaccount
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"would be overwritten"* ]] || false
+  refute_called kubectl "apply"
+}
+
+@test "rbac-forbidden-serviceaccount: inject refuses an ops namespace that is not the lab's" {
+  OPS_NS_PHASE=Active inject rbac-forbidden-serviceaccount
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"namespace named ops already exists"* ]] || false
+  refute_called kubectl "apply"
+}
+
+@test "rbac-forbidden-serviceaccount: inject waits for the last run's namespace to finish deleting" {
+  OPS_NS_PHASE=Terminating OPS_NS_GONE=1 inject rbac-forbidden-serviceaccount
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Waiting for the previous run to finish cleaning up"* ]] || false
+  assert_called kubectl "patch rolebinding pod-reporter"
+}
+
+@test "rbac-forbidden-serviceaccount: inject stops when the last run's namespace never finishes deleting" {
+  OPS_NS_PHASE=Terminating inject rbac-forbidden-serviceaccount
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"still being deleted"* ]] || false
+  refute_called kubectl "apply"
+}
+
+@test "rbac-forbidden-serviceaccount: inject says what to set when the lab pins no kubectl version" {
+  tmp="$BATS_TEST_TMPDIR/lab"
+  mkdir -p "$tmp/incidents" "$tmp/config"
+  cp -R "$ROOT/incidents/_lib" "$tmp/incidents/_lib"
+  cp -R "$ROOT/incidents/rbac-forbidden-serviceaccount" "$tmp/incidents/rbac-forbidden-serviceaccount"
+  : >"$tmp/config/versions.env"
+  run bash "$tmp/incidents/rbac-forbidden-serviceaccount/inject.sh"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"REPORTER_IMAGE"* ]] || false
+  refute_called kubectl "apply"
+}
+
+@test "rbac-forbidden-serviceaccount: resolve removes the reporter, its Role and its binding, fixed or not" {
+  RECORD_namespace=ops RECORD_appnamespace=shop RECORD_role=pod-reporter RECORD_rolebinding=pod-reporter \
+    resolve rbac-forbidden-serviceaccount
+  [ "$status" -eq 0 ]
+  assert_called kubectl "-n shop delete rolebinding pod-reporter --ignore-not-found"
+  assert_called kubectl "-n shop delete role pod-reporter --ignore-not-found"
+  assert_called kubectl "delete namespace ops --ignore-not-found --wait=false"
+}
+
+@test "rbac-forbidden-serviceaccount: resolve removes a cluster-wide binding the learner made for the reporter's accounts" {
+  RECORD_namespace=ops RECORD_appnamespace=shop RECORD_role=pod-reporter RECORD_rolebinding=pod-reporter \
+    OPS_CRBS="$(printf 'reporter-admin\ndefault-admin\n')" resolve rbac-forbidden-serviceaccount
+  [ "$status" -eq 0 ]
+  assert_called kubectl "delete clusterrolebinding reporter-admin --ignore-not-found"
+  assert_called kubectl "delete clusterrolebinding default-admin --ignore-not-found"
+}
+
+@test "rbac-forbidden-serviceaccount: resolve removes a binding the learner made in the app's namespace for the reporter's accounts" {
+  RECORD_namespace=ops RECORD_appnamespace=shop RECORD_role=pod-reporter RECORD_rolebinding=pod-reporter \
+    OPS_RBS="$(printf 'reporter-reads\nreporter-view\n')" resolve rbac-forbidden-serviceaccount
+  [ "$status" -eq 0 ]
+  assert_called kubectl "-n shop delete rolebinding reporter-reads --ignore-not-found"
+  assert_called kubectl "-n shop delete rolebinding reporter-view --ignore-not-found"
+}
+
+@test "rbac-forbidden-serviceaccount: resolve after the learner fixed the binding still tidies up" {
+  RECORD_namespace=ops RECORD_appnamespace=shop RECORD_role=pod-reporter RECORD_rolebinding=pod-reporter \
+    RB_SUBJECT=pod-reporter resolve rbac-forbidden-serviceaccount
+  [ "$status" -eq 0 ]
+  assert_called kubectl "delete namespace ops"
+  assert_called kubectl "-n kube-system delete configmap labfault-rbac-forbidden-serviceaccount"
+}
+
+@test "rbac-forbidden-serviceaccount: resolve with no record leaves a pod-reporter binding it did not create" {
+  RB_SUBJECT=pod-reporter resolve rbac-forbidden-serviceaccount
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"leaving it in place"* ]] || false
+  refute_called kubectl "delete rolebinding"
+  refute_called kubectl "delete namespace"
 }

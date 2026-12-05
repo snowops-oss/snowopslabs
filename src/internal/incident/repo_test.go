@@ -60,6 +60,7 @@ var shippedFaults = []string{
 	"oom-kill",
 	"pending-unschedulable",
 	"probe-misconfigured",
+	"rbac-forbidden-serviceaccount",
 	"service-selector-broken",
 	"stray-pod-behind-service",
 	"tls-cert-renewal-failed",

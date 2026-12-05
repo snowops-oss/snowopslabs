@@ -1,0 +1,35 @@
+name: rbac-forbidden-serviceaccount
+verified: true
+displayName: "pod-reporter keeps restarting"
+description: "The pod-reporter in the ops namespace, which reports on the pods and services of {{.WorkloadName}}, started failing and restarting. Nothing in its image changed and nobody touched {{.WorkloadName}} itself."
+category: config
+severity: high
+track: kubernetes
+level: intermediate
+minutes: 20
+target:
+  namespace: "{{.WorkloadNamespace}}"
+  workload: "{{.WorkloadName}}"
+prerequisites:
+  apps:
+    - "{{.WorkloadName}}"
+detection:
+  name: reporter-running-with-least-privilege
+  type: script
+  script: checks/resolved.sh
+  timeoutSeconds: 40
+expectAlert: LabFaultReporterUnavailable
+
+references:
+  - label: "Kubernetes - Using RBAC Authorization"
+    url: "https://kubernetes.io/docs/reference/access-authn-authz/rbac/"
+    note: "Roles, bindings, and how a ServiceAccount is named as a subject."
+  - label: "Kubernetes - Checking API access"
+    url: "https://kubernetes.io/docs/reference/access-authn-authz/authorization/#checking-api-access"
+    note: "`kubectl auth can-i --as=system:serviceaccount:<namespace>:<name>` asks the API server what an account may do."
+  - label: "Kubernetes - Configure service accounts for pods"
+    url: "https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/"
+    note: "A pod runs as the ServiceAccount in its spec, or `default` when it names none."
+  - label: "Kubernetes - RBAC good practices"
+    url: "https://kubernetes.io/docs/concepts/security/rbac-good-practices/"
+    note: "Why cluster-admin and wildcard verbs are the wrong answer to a Forbidden error."

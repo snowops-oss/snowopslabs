@@ -74,6 +74,7 @@ you want it.
 | `service-selector-broken` | medium | The Service has no ready endpoints and every request is a 503, but every pod is Running and Ready. |
 | `missing-secret-key` | high | After a credential rotation and a node rotation, no pod has started. There are no logs and no restarts. |
 | `webhook-cert-expired` | high | A routine release is stuck. The old pod keeps serving, but no new pod ever appears: nothing to describe, no logs to read. |
+| `rbac-forbidden-serviceaccount` | high | The pod-reporter in the `ops` namespace, which reports on the app's pods, started failing and restarting. Nothing in its image changed and the app itself was not touched. |
 
 ## Challenges built on them
 
