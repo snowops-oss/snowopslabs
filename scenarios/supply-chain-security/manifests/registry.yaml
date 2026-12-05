@@ -1,0 +1,142 @@
+# The lab's own OCI registry. The lab side-loads app images into the nodes and
+# runs no registry, and a cosign signature is an OCI artifact that has to live
+# next to the image it signs.
+#
+# One Service, two names for the same registry:
+#   registry.supply-chain.svc.cluster.local:5000  what cosign and Trivy use
+#                                                 through cluster DNS
+#   localhost:30500                               what pod images name: the
+#                                                 kubelet pulls it as a NodePort
+#                                                 (containerd speaks plain HTTP
+#                                                 only to localhost), and Kyverno
+#                                                 reads it through a forwarder
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: supply-chain
+  labels:
+    app.kubernetes.io/part-of: supply-chain-security
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: registry
+  namespace: supply-chain
+  labels:
+    app: registry
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: registry
+  template:
+    metadata:
+      labels:
+        app: registry
+    spec:
+      containers:
+        - name: registry
+          image: registry:2.8.3
+          ports:
+            - name: http
+              containerPort: 5000
+          env:
+            - name: REGISTRY_STORAGE_DELETE_ENABLED
+              value: "true"
+          readinessProbe:
+            httpGet:
+              path: /v2/
+              port: http
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/registry
+      # Images and signatures live as long as this pod: a restart empties the
+      # registry, and `labctl scenario up supply-chain-security --force` refills it.
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: registry
+  namespace: supply-chain
+spec:
+  type: NodePort
+  selector:
+    app: registry
+  ports:
+    - name: http
+      port: 5000
+      targetPort: http
+      nodePort: 30500
+---
+# cosign runs as a pod in this namespace and keeps its key pair in a Secret
+# here, so signing needs no account and no key on the learner's machine.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cosign
+  namespace: supply-chain
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cosign-keys
+  namespace: supply-chain
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "create", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cosign-keys
+  namespace: supply-chain
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cosign-keys
+subjects:
+  - kind: ServiceAccount
+    name: cosign
+    namespace: supply-chain
+---
+# Kyverno's admission controller reads Secrets only in its own namespace. The
+# verifyImages policy names the public key by Secret, so it needs read access
+# here too, or every signed image fails verification.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kyverno-read-signing-key
+  namespace: supply-chain
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kyverno-read-signing-key
+  namespace: supply-chain
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kyverno-read-signing-key
+subjects:
+  - kind: ServiceAccount
+    name: kyverno-admission-controller
+    namespace: kyverno

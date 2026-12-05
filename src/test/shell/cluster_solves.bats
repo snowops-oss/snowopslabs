@@ -546,6 +546,56 @@ STUB
   [ "$(tail -1 "$APPLIED")" = "rendered: manifests/workload-tls-certificate.yaml" ]
 }
 
+# ── supply-chain-security ────────────────────────────────────────────────────
+
+supply_chain_kubectl() {
+  kubectl_with <<'STUB'
+case "$*" in
+  *"{.data.candidate-in-cluster}"*) printf 'registry.supply-chain.svc.cluster.local:5000/go-api@sha256:aaa' ;;
+  *"{.data.candidate}"*) printf 'localhost:30500/go-api@sha256:aaa' ;;
+  *"get secret cosign-keys"*) [ "${KEYS_EXIST:-no}" = yes ] || exit 1 ;;
+  *"containers[0].name"*) printf 'app' ;;
+  *"rollout status"*) [ "${ROLLOUT_FAILS:-no}" = no ] || exit 1 ;;
+esac
+exit 0
+STUB
+}
+
+@test "supply-chain: scans, signs, applies the policy in Audit, deploys the signed digest, then enforces" {
+  solve_copy supply-chain-security
+  supply_chain_kubectl
+  run "$SOLVE"
+  [ "$status" -eq 0 ]
+  [ "$(head -1 "$APPLIED")" = "rendered: manifests/trivy-scan-job.yaml" ]
+  [ "$(tail -1 "$APPLIED")" = "rendered: manifests/verify-images-policy.yaml" ]
+  in_order kubectl "wait job/trivy-scan --for=condition=Complete" \
+    "generate-key-pair k8s://supply-chain/cosign-keys" \
+    "sign --key k8s://supply-chain/cosign-keys" \
+    "wait clusterpolicy/verify-signed-images --for=condition=Ready" \
+    "set image deployment/go-api app=localhost:30500/go-api@sha256:aaa" \
+    "rollout status deployment/go-api" \
+    "patch clusterpolicy verify-signed-images"
+  assert_called kubectl "--tlog-upload=false --yes registry.supply-chain.svc.cluster.local:5000/go-api@sha256:aaa"
+  assert_called kubectl '"value":"Enforce"'
+}
+
+@test "supply-chain: keeps an existing key pair instead of generating another" {
+  solve_copy supply-chain-security
+  supply_chain_kubectl
+  KEYS_EXIST=yes run "$SOLVE"
+  [ "$status" -eq 0 ]
+  refute_called kubectl "generate-key-pair"
+  assert_called kubectl "sign --key k8s://supply-chain/cosign-keys"
+}
+
+@test "supply-chain: does not enforce while the signed build has not rolled out" {
+  solve_copy supply-chain-security
+  supply_chain_kubectl
+  ROLLOUT_FAILS=yes run "$SOLVE"
+  [ "$status" -ne 0 ]
+  refute_called kubectl "patch clusterpolicy"
+}
+
 @test "every scenario has a solve script" {
   for dir in "$ROOT"/scenarios/*/; do
     [ -f "$dir/scenario.yaml" ] || continue

@@ -33,6 +33,7 @@ Docker memory is what a fresh lab needs to run the scenario on its own
 | `gateway-api-migration` | Networking | advanced | 60m | Move a live shop from an Ingress to Gateway API: route, TLS, weighted split, cross-namespace grant, cut-over with no failed requests | 2.8 GB |
 | `security-compliance` | Security | advanced | 60m | Take Kyverno policies from Audit to Enforce and issue a certificate with cert-manager | 3.1 GB |
 | `secrets-management` | Security | intermediate | 35m | Rotate a Vault secret into a running pod through External Secrets, with no restart | 2.7 GB |
+| `supply-chain-security` | Security | advanced | 50m | Scan an image with Trivy, sign it with cosign, and admit only signed images with Kyverno | 2.7 GB |
 | `chaos-engineering` | Reliability | advanced | 45m | Run Chaos Mesh experiments from a hypothesis and fix the weakness they find | 3.2 GB |
 | `event-driven-arch` | Data | advanced | 40m | Diagnose a Kafka consumer group falling behind and scale it to the partition count | 3.6 GB |
 | `node-drain-drill` | Day-2 operations | intermediate | 25m | Write a PodDisruptionBudget and drain a node under live traffic | 3.0 GB |
@@ -724,6 +725,78 @@ recreated, since deleting a pod does not bump the Deployment's generation.
 > instrumented at all; watch that in the consumer's logs.
 
 > **No secrets in git:** the Vault dev token comes from `VAULT_DEV_ROOT_TOKEN` (default `root`).
+
+---
+
+### Supply Chain Security (`supply-chain-security`)
+
+**Category:** security
+
+**What labctl stages:**
+- A lab OCI registry (`registry:2.8.3`) in namespace `supply-chain`, with a
+  ServiceAccount cosign runs as and read access for Kyverno to the signing key.
+  The lab side-loads app images into the nodes and has no registry of its own,
+  and a cosign signature is an OCI artifact that lives next to the image.
+- The bound app's image, streamed from the local Docker daemon into the registry
+  twice: as the build you sign, and in another manifest format as an unsigned
+  copy with a different digest. The references are in the ConfigMap
+  `supply-chain/supply-chain-images` (`candidate`, `candidate-in-cluster`,
+  `unsigned`, `original`).
+- Kyverno 3.9.0 (via Helm, on the platform values plus a forwarder in the
+  admission controller pod; no policy installed)
+
+The registry has two names. cosign and Trivy reach it as
+`registry.supply-chain.svc.cluster.local:5000`; the kubelet pulls through
+containerd on the node, which cannot resolve cluster DNS and speaks plain HTTP
+only to `localhost`, so pods reference it as `localhost:30500` (a NodePort).
+Kyverno's admission controller gets a forwarder on `localhost:30500` too, so it
+reads each signature from the image's own repository and the policy needs no
+`repository` override.
+
+**What you do:**
+1. Scan the build with a Trivy Job (`aquasec/trivy:0.58.1`) and read the HIGH
+   and CRITICAL findings in its log. A one-shot Job is used rather than
+   trivy-operator, which runs all the time and scans every workload in the
+   cluster; the Job needs memory only while it runs.
+2. Generate a cosign key pair inside the cluster
+   (`generate-key-pair k8s://supply-chain/cosign-keys`) and sign the build by
+   digest with `--tlog-upload=false`: no account, nothing leaves the lab.
+3. Apply a `verifyImages` ClusterPolicy for the app's namespace in Audit and
+   read the policy report.
+4. Move the app onto the signed digest with `kubectl set image`, then promote the
+   rule to Enforce.
+5. Prove it with `kubectl create --dry-run=server`: the unsigned copy is refused
+   and the signed build is admitted.
+
+**Prerequisites:**
+- Apps: the bound workload. Its image must be in the local Docker daemon
+  (`labctl app build <app>`).
+
+**Checks (7):** registry ready · images staged · Kyverno ready, then four
+pending drill steps: **image scanned** (the Trivy Job succeeded) · **policy
+enforcing** (a `verifyImages` rule whose failure action is Enforce, that matches
+the app's namespace and does not exclude it or override it to Audit) ·
+**unsigned image rejected** (a server-side dry-run create of a pod with the
+unsigned copy, and one with the app's original image, are both denied by the
+Kyverno webhook) · **signed image runs** (the build has a cosign signature in the
+registry, the Deployment runs it by digest, a pod with it is Running and ready,
+and a dry-run pod with it is admitted).
+
+A policy in Audit, one that excludes the namespace, one that matches another
+namespace, or one whose `imageReferences` cover only the lab registry fails at
+least one of the last three. So does signing the unsigned copy. A probe that
+fails for any reason other than a Kyverno denial, such as an unreachable API
+server, fails the check.
+
+**Footprint:** the registry requests 32 MiB; the Trivy Job asks for 256 MiB
+(limit 1 GiB) while it runs, and needs internet access to download its
+vulnerability database. Measured on a k3d lab, the registry uses about 10 MiB
+and the scan, key and signing pods add about 50 MiB while they run, so
+`requirements.memory` is 100Mi; Kyverno's own pods use about 340 MiB.
+
+**Teardown:** `scenario down` deletes the `verify-signed-images` policy, puts the
+app back on the image it ran before activation, and removes the registry with
+its namespace.
 
 ---
 

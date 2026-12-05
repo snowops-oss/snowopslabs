@@ -80,6 +80,7 @@ func TestVerifiedContentSet(t *testing.T) {
 	// listed here until its review passes.
 	unverifiedScenarios := map[string]bool{
 		"gateway-api-migration": true,
+		"supply-chain-security": true,
 	}
 	verifiedScenarios := 0
 	for _, s := range c.Scenarios() {

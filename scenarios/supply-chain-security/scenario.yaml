@@ -1,0 +1,183 @@
+apiVersion: scenario.snowops.net/v2
+name: supply-chain-security
+displayName: "Supply Chain Security (Scan, Sign, Admit)"
+description: "Take the {{.WorkloadName}} namespace from 'any image runs' to 'only signed images run'. The scenario brings a lab OCI registry and pushes {{.WorkloadName}}'s image into it twice: the build you will sign, and an unsigned copy with a different digest. You scan the build with a Trivy Job and read the findings, make a cosign key pair inside the cluster (no account, keys in a Secret) and sign the build by digest, write a Kyverno verifyImages policy in Audit, move the app onto the signed digest, and promote the policy to Enforce. The grading asks the admission webhook itself: an unsigned image must be refused at admission and the signed one must run."
+category: security
+track: kubernetes
+level: advanced
+minutes: 50
+prerequisites:
+  apps:
+    - "{{.WorkloadName}}"
+# Memory for this scenario's own workloads (the registry, and the Trivy and
+# cosign pods while they run); the Kyverno release is counted from
+# config/footprints.yaml.
+requirements:
+  memory: 100Mi
+runtimes:
+  - k3d
+  - kind
+
+objectives:
+  - "Scan {{.WorkloadName}}'s image with a Trivy Job and read which HIGH and CRITICAL findings it carries"
+  - "Generate a cosign key pair inside the cluster, stored in a Secret, with no outside account"
+  - "Sign the build by digest in the lab registry, offline, with no transparency log"
+  - "Write a Kyverno verifyImages ClusterPolicy for the {{.WorkloadName}} namespace and run it in Audit first, reading what it would refuse"
+  - "Move {{.WorkloadName}} onto the signed digest with 'kubectl set image', then promote the policy to Enforce"
+  - "Prove it with 'kubectl create --dry-run=server': an unsigned image is refused by the webhook and the signed one is admitted"
+
+stages:
+  - name: lab-registry
+    description: An OCI registry in the cluster, and {{.WorkloadName}}'s image pushed into it as a build to sign and an unsigned copy
+    components:
+      - name: registry
+        type: manifest
+        path: manifests/registry.yaml
+        namespace: supply-chain
+
+      # Records the app's original image so teardown restores it, and removes
+      # the learner's policy, which belongs to no component.
+      - name: staged-images
+        type: script
+        script: scripts/stage-images.sh
+        uninstallScript: scripts/unstage-images.sh
+
+  - name: policy-engine
+    description: The admission controller (Kyverno) that verifies signatures
+    components:
+      - name: kyverno
+        type: helm
+        chart: kyverno/kyverno
+        repo: https://kyverno.github.io/kyverno/
+        version: "3.9.0"
+        namespace: kyverno
+        platformValues: security/policy/kyverno
+        valuesFile: values/kyverno.yaml
+
+checks:
+  - name: registry-ready
+    type: kubectl
+    resource: deployment/registry
+    namespace: supply-chain
+    jsonpath: "{.status.readyReplicas}"
+    operator: ">="
+    value: "1"
+    remediation: "The lab registry holds the image and its signature. Check it: kubectl -n supply-chain get pods && kubectl -n supply-chain logs deploy/registry --tail=20. A restarted registry pod loses its images; stage them again with 'labctl scenario up supply-chain-security --force'."
+
+  - name: images-staged
+    type: kubectl
+    resource: configmap/supply-chain-images
+    namespace: supply-chain
+    jsonpath: "{.data.candidate}"
+    operator: contains
+    value: "@sha256:"
+    remediation: "The scenario could not push {{.WorkloadName}}'s image into the lab registry. Make sure the image is in your local Docker (labctl app build {{.WorkloadName}}), then run 'labctl scenario up supply-chain-security --force'."
+
+  - name: kyverno-ready
+    type: kubectl
+    resource: deployment/kyverno-admission-controller
+    namespace: kyverno
+    jsonpath: "{.status.readyReplicas}"
+    operator: ">="
+    value: "1"
+    remediation: "The admission controller is the webhook that verifies signatures; while it is down nothing is checked. kubectl -n kyverno get pods && kubectl -n kyverno logs deploy/kyverno-admission-controller --tail=50"
+
+  - name: image-scanned
+    type: kubectl
+    resource: job/trivy-scan
+    namespace: supply-chain
+    jsonpath: "{.status.succeeded}"
+    operator: ">="
+    value: "1"
+    pending: true
+    remediation: "This is the scan task. Apply the Trivy Job snippet: labctl scenario render supply-chain-security manifests/trivy-scan-job.yaml --app {{.WorkloadName}} | kubectl apply -f -, wait for it (kubectl -n supply-chain wait job/trivy-scan --for=condition=Complete --timeout=10m) and read the findings: kubectl -n supply-chain logs job/trivy-scan. The first run downloads Trivy's vulnerability database, which needs internet access."
+
+  - name: policy-enforcing
+    type: script
+    script: checks/check-policy-enforcing.sh
+    timeoutSeconds: 60
+    pending: true
+    remediation: "This is the promotion task, and it comes after {{.WorkloadName}} runs the signed build: promoting first refuses its next rollout. kubectl patch clusterpolicy verify-signed-images --type=json -p '[{\"op\":\"replace\",\"path\":\"/spec/rules/0/verifyImages/0/failureAction\",\"value\":\"Enforce\"}]'. The rule must match {{.WorkloadNamespace}} and must not exclude it."
+
+  - name: unsigned-image-rejected
+    type: script
+    script: checks/check-unsigned-rejected.sh
+    timeoutSeconds: 90
+    pending: true
+    remediation: "This grades behaviour, not the YAML: it asks the API server to create a pod with the unsigned copy, and with {{.WorkloadName}}'s original image, using --dry-run=server, and both must be refused by Kyverno. A policy in Audit, one that excludes {{.WorkloadNamespace}}, or imageReferences narrower than \"*\" lets one through. Try it yourself: kubectl -n {{.WorkloadNamespace}} run probe --restart=Never --dry-run=server --image=$(kubectl -n supply-chain get configmap supply-chain-images -o jsonpath='{.data.unsigned}')"
+
+  - name: signed-image-runs
+    type: script
+    script: checks/check-signed-image-runs.sh
+    timeoutSeconds: 90
+    pending: true
+    remediation: "The signed build must be signed, deployed and admitted. Sign it (step 4 in 'labctl scenario info supply-chain-security'), then move {{.WorkloadName}} onto its digest: kubectl -n {{.WorkloadNamespace}} set image deployment/{{.WorkloadName}} <container>=$(kubectl -n supply-chain get configmap supply-chain-images -o jsonpath='{.data.candidate}') && kubectl -n {{.WorkloadNamespace}} rollout status deployment/{{.WorkloadName}}"
+
+snippets:
+  - label: "The lab registry, and why it has two names"
+    description: "Installed by the scenario. cosign and Trivy push and read through cluster DNS as registry.supply-chain.svc.cluster.local:5000. The kubelet pulls through the node's containerd, which cannot resolve cluster DNS names, so pods reference the same registry as localhost:30500, a NodePort, and the scenario gives Kyverno's admission controller a forwarder on that address. Every image reference in a pod therefore names one registry, and the policy finds each signature next to its image."
+    path: manifests/registry.yaml
+  - label: "Trivy scan Job"
+    description: "A one-shot scan of the build in the lab registry, lighter than running trivy-operator: no operator, no CRDs and nothing scanning the rest of the cluster. It reads the image from the supply-chain-images ConfigMap and exits 0, so findings read as a report in the Job's log rather than as a failed Job."
+    path: manifests/trivy-scan-job.yaml
+    exercise: true
+  - label: "verifyImages ClusterPolicy, shipped in Audit"
+    description: "Admits a pod in {{.WorkloadNamespace}} only when every image carries a signature made with the key in supply-chain/cosign-keys. failureAction on the verifyImages entry is the Audit/Enforce switch, and it wins over the deprecated spec.validationFailureAction. imageReferences is \"*\" so the app's original image is covered too. rekor.ignoreTlog and ctlog.ignoreSCT match a signature made offline."
+    path: manifests/verify-images-policy.yaml
+    exercise: true
+
+references:
+  - label: "Kyverno - verify images with Sigstore"
+    url: "https://kyverno.io/docs/policy-types/cluster-policy/verify-images/sigstore/"
+    note: "The verifyImages fields the policy uses: keys.secret, imageReferences, rekor.ignoreTlog and ctlog.ignoreSCT."
+  - label: "cosign - signing containers"
+    url: "https://docs.sigstore.dev/cosign/signing/signing_with_containers/"
+    note: "Signing by digest, and why a tag is not something you can sign."
+  - label: "cosign - key management with Kubernetes Secrets"
+    url: "https://docs.sigstore.dev/cosign/key_management/overview/"
+    note: "The k8s:// key reference that keeps the key pair in a Secret."
+  - label: "Trivy - container image scanning"
+    url: "https://trivy.dev/latest/docs/target/container_image/"
+    note: "What the scan reports, and the --severity and --exit-code flags the Job sets."
+
+explore:
+  commands:
+    - label: "1. What the scenario staged: the build to sign, the unsigned copy and the app's original image"
+      command: "kubectl -n supply-chain get configmap supply-chain-images -o yaml | grep -E '^  (candidate|unsigned|original)'"
+    - label: "2. SCAN - run Trivy against the build in the lab registry"
+      command: "labctl scenario render supply-chain-security manifests/trivy-scan-job.yaml --app {{.WorkloadName}} | kubectl apply -f - && kubectl -n supply-chain wait job/trivy-scan --for=condition=Complete --timeout=10m"
+    - label: "2a. Read the findings"
+      command: "kubectl -n supply-chain logs job/trivy-scan"
+    - label: "3. KEYS - generate a cosign key pair inside the cluster, stored in the Secret supply-chain/cosign-keys"
+      command: "kubectl -n supply-chain run cosign-keygen --rm -i --restart=Never --image=ghcr.io/sigstore/cosign/cosign:v2.4.1 --env=COSIGN_PASSWORD=lab-signing --overrides='{\"spec\":{\"serviceAccountName\":\"cosign\"}}' -- generate-key-pair k8s://supply-chain/cosign-keys && kubectl -n supply-chain get secret cosign-keys -o jsonpath='{.data.cosign\\.pub}' | base64 -d"
+    - label: "4. SIGN - sign the build by digest, offline (no transparency log)"
+      command: "kubectl -n supply-chain run cosign-sign --rm -i --restart=Never --image=ghcr.io/sigstore/cosign/cosign:v2.4.1 --env=COSIGN_PASSWORD=lab-signing --overrides='{\"spec\":{\"serviceAccountName\":\"cosign\"}}' -- sign --key k8s://supply-chain/cosign-keys --allow-http-registry --allow-insecure-registry --tlog-upload=false --yes $(kubectl -n supply-chain get configmap supply-chain-images -o jsonpath='{.data.candidate-in-cluster}')"
+    - label: "4a. See the signature next to the image (a sha256-<digest>.sig tag)"
+      command: "kubectl get --raw /api/v1/namespaces/supply-chain/services/registry:5000/proxy/v2/{{.WorkloadName}}/tags/list; echo"
+    - label: "5. AUDIT - apply the verifyImages policy in Audit"
+      command: "labctl scenario render supply-chain-security manifests/verify-images-policy.yaml --app {{.WorkloadName}} | kubectl apply -f - && kubectl wait clusterpolicy/verify-signed-images --for=condition=Ready --timeout=2m"
+    - label: "5a. Read what Audit would refuse: the app's current pods run an unsigned image"
+      command: "kubectl -n {{.WorkloadNamespace}} rollout restart deployment/{{.WorkloadName}} && sleep 20 && kubectl -n {{.WorkloadNamespace}} get policyreports -o wide"
+    - label: "6. DEPLOY THE SIGNED BUILD - move {{.WorkloadName}} onto the signed digest"
+      command: "kubectl -n {{.WorkloadNamespace}} set image deployment/{{.WorkloadName}} $(kubectl -n {{.WorkloadNamespace}} get deployment {{.WorkloadName}} -o jsonpath='{.spec.template.spec.containers[0].name}')=$(kubectl -n supply-chain get configmap supply-chain-images -o jsonpath='{.data.candidate}') && kubectl -n {{.WorkloadNamespace}} rollout status deployment/{{.WorkloadName}}"
+    - label: "7. ENFORCE - promote the rule (only once the signed build runs)"
+      command: "kubectl patch clusterpolicy verify-signed-images --type=json -p '[{\"op\":\"replace\",\"path\":\"/spec/rules/0/verifyImages/0/failureAction\",\"value\":\"Enforce\"}]'"
+    - label: "8. PROVE IT - the unsigned copy is refused at admission"
+      command: "kubectl -n {{.WorkloadNamespace}} run unsigned-probe --restart=Never --dry-run=server --image=$(kubectl -n supply-chain get configmap supply-chain-images -o jsonpath='{.data.unsigned}') || echo '^ refused by the Kyverno admission webhook'"
+    - label: "8a. ...and the signed build is admitted"
+      command: "kubectl -n {{.WorkloadNamespace}} run signed-probe --restart=Never --dry-run=server --image=$(kubectl -n supply-chain get configmap supply-chain-images -o jsonpath='{.data.candidate}')"
+    - label: "9. Grade the drill"
+      command: "labctl scenario verify supply-chain-security --watch --timeout 5m"
+  tips:
+    - "Sign a digest, never a tag. A tag can be moved to another image after you sign it; the digest is the content. That is why every reference here ends in @sha256:, and why the policy sets verifyDigest."
+    - "Order matters: deploy the signed build first, promote second. Enforce while {{.WorkloadName}} still runs its original image means its next rollout is refused, which is how a team takes itself down with an admission policy, and why Audit exists."
+    - "Audit admits everything. A verifyImages rule in Audit writes a policy report entry and lets the pod in, so a cluster in Audit looks exactly like one with no policy at all. 'kubectl create --dry-run=server' is how you tell them apart: it runs the whole admission chain and creates nothing."
+    - "Existence is not enforcement. A policy that excludes {{.WorkloadNamespace}}, matches another namespace, or lists one registry in imageReferences looks healthy in 'kubectl get clusterpolicy' and refuses nothing. The grading probes admission for that reason."
+    - "The unsigned copy has the same layers as the build you sign, pushed in a different manifest format, so it has a different digest. A signature belongs to one digest, so signing one leaves the other unsigned."
+    - "The registry has two names. cosign and Trivy reach it as registry.supply-chain.svc.cluster.local:5000; the kubelet pulls through containerd on the node, which cannot resolve cluster DNS and speaks plain HTTP only to localhost, so pods reference localhost:30500. Kyverno's admission controller has a forwarder on localhost:30500, so it reads signatures from the image's own repository and the policy needs no repository override."
+    - "The lab signs offline: --tlog-upload=false keeps the signature out of the public Rekor log, and the policy sets rekor.ignoreTlog and ctlog.ignoreSCT to match. In production you would keep the transparency log, or sign keyless with an identity."
+    - "The key pair lives in the Secret supply-chain/cosign-keys, private half included, with the password lab-signing. A real verifier only needs cosign.pub; keep the private key in a KMS or with the CI system that signs."
+    - "The registry keeps images in an emptyDir. If its pod restarts, the images and signatures are gone; 'labctl scenario up supply-chain-security --force' pushes the images again and you sign again."
+    - "Trivy downloads its vulnerability database on the first scan, which needs internet access and a few hundred MiB of memory for the Job. A scan Job is lighter than trivy-operator, which runs all the time and scans every workload in the cluster."
+    - "Enforce covers every image in {{.WorkloadNamespace}}, including a sidecar injected by a service mesh and a throwaway debug pod. Run those in another namespace while the policy enforces."
+    - "Tear down with 'labctl scenario down supply-chain-security'. It deletes the verify-signed-images policy and puts {{.WorkloadName}} back on its original image."

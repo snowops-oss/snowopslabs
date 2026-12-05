@@ -1,0 +1,54 @@
+# A one-shot Trivy scan of the app image in the lab registry. It reads the
+# image reference from the supply-chain-images ConfigMap the scenario writes,
+# reports HIGH and CRITICAL findings to its log, and exits 0 so a finding
+# reads as a report rather than a failed Job.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: trivy-scan
+  namespace: supply-chain
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+      containers:
+        - name: trivy
+          image: aquasec/trivy:0.58.1
+          args:
+            - image
+            - --insecure
+            - --scanners
+            - vuln
+            - --severity
+            - HIGH,CRITICAL
+            - --no-progress
+            - --exit-code
+            - "0"
+            - $(IMAGE)
+          env:
+            - name: IMAGE
+              valueFrom:
+                configMapKeyRef:
+                  name: supply-chain-images
+                  key: candidate-in-cluster
+            - name: TRIVY_CACHE_DIR
+              value: /cache
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: cache
+              mountPath: /cache
+      volumes:
+        - name: cache
+          emptyDir: {}

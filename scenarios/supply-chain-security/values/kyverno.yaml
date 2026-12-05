@@ -1,0 +1,28 @@
+## Kyverno overlay for supply-chain-security. Base values come from
+## platformValues: security/policy/kyverno (ADR-0010); this adds only what the
+## scenario needs on top.
+
+admissionController:
+  # Pods name the lab registry localhost:30500, the NodePort the kubelet pulls
+  # from. This forwarder gives the admission controller the same address, so
+  # signatures are read from the image's own repository over plain HTTP.
+  extraContainers:
+    - name: lab-registry-forward
+      image: alpine/socat:1.8.0.3
+      args:
+        - TCP-LISTEN:30500,fork,reuseaddr,bind=127.0.0.1
+        - TCP:registry.supply-chain.svc.cluster.local:5000
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        runAsUser: 65534
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: 5m
+          memory: 8Mi
+        limits:
+          cpu: 100m
+          memory: 32Mi

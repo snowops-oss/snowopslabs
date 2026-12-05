@@ -1,0 +1,35 @@
+# Admits a pod in the app's namespace only when every image it runs carries a
+# cosign signature made with the key in supply-chain/cosign-keys. Shipped in
+# Audit: violations land in a policy report and nothing is blocked yet.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-signed-images
+spec:
+  webhookTimeoutSeconds: 30
+  background: false
+  rules:
+    - name: require-lab-signature
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+              namespaces: ["{{.WorkloadNamespace}}"]
+      verifyImages:
+        - imageReferences: ["*"]
+          failureAction: Audit
+          mutateDigest: false
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keys:
+                    secret:
+                      name: cosign-keys
+                      namespace: supply-chain
+                    # The lab signs offline: no transparency log entry and no
+                    # certificate timestamp to look up.
+                    rekor:
+                      ignoreTlog: true
+                    ctlog:
+                      ignoreSCT: true

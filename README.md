@@ -78,7 +78,7 @@ signal you would see in production.
 Every scenario and fault below ships today and is graded by checks against
 the live cluster.
 
-**14 scenarios** ([catalog](docs/scenarios.md)):
+**15 scenarios** ([catalog](docs/scenarios.md)):
 
 | Area | Scenarios |
 |---|---|
@@ -86,7 +86,7 @@ the live cluster.
 | Scaling and cost | `autoscaling-under-load` (KEDA on Prometheus RPS) · `cost-right-sizing` (OpenCost, requests sized to measured peak) |
 | Delivery | `gitops-cicd` (Argo CD against a repo you push to) · `env-promotion` (dev to staging to prod) · `mesh-traffic-management` (Istio canary, fault injection, mTLS) |
 | Networking | `gateway-api-migration` (Ingress to Gateway API: route, TLS, weighted split, ReferenceGrant, cut-over under traffic) |
-| Security | `security-compliance` (Kyverno audit to enforce, cert-manager) · `secrets-management` (Vault rotation through External Secrets) |
+| Security | `security-compliance` (Kyverno audit to enforce, cert-manager) · `secrets-management` (Vault rotation through External Secrets) · `supply-chain-security` (Trivy scan, cosign signing, Kyverno admits only signed images) |
 | Reliability | `chaos-engineering` (Chaos Mesh experiments with a hypothesis) |
 | Data | `event-driven-arch` (a Kafka consumer group falling behind) |
 | Day-2 operations | `node-drain-drill` · `cluster-upgrade-drill` · `backup-restore-drill`, each graded on live traffic |

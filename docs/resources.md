@@ -27,6 +27,7 @@ against:
 | cost-right-sizing | 2.4 GB | OpenCost; on 2 CPUs the inflated request shrinks to what one node can schedule |
 | autoscaling-under-load | 2.7 GB | KEDA |
 | secrets-management | 2.7 GB | Vault, External Secrets |
+| supply-chain-security | 2.7 GB | Kyverno, a lab registry, a Trivy Job while it scans |
 | mesh-traffic-management | 2.8 GB | Istio or Linkerd; best with 4 CPUs |
 | gateway-api-migration | 2.8 GB | Envoy Gateway, cert-manager; an estimate until measured on a lab |
 | cluster-upgrade-drill | 2.9 GB | adds a second agent node while it runs; runs alone |
