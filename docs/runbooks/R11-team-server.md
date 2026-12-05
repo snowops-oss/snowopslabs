@@ -85,8 +85,9 @@ $ curl -s --cacert server.crt -b cookies -X POST https://<LAN address>:3939/api/
 
 **Expect:** both answer `403 forbidden_role`.
 
-**8. kubectl for participants.** Follow step 3 of the guide on the lab machine,
-copy `team.kubeconfig` to the second machine, and run:
+**8. kubectl for participants.** Follow step 3 of the guide on the lab machine
+(`labctl ui kubeconfig --address <LAN address> > team.kubeconfig`), copy
+`team.kubeconfig` to the second machine, and run:
 
 ```bash
 $ KUBECONFIG=team.kubeconfig kubectl get nodes
@@ -107,7 +108,7 @@ kubeconfig.
 | Symptom | Cause |
 |---|---|
 | The browser on another machine cannot connect | The lab machine's firewall blocks port 3939, or it is on another network |
-| `kubectl` reports `x509: certificate is valid for ... not <address>` | `--tls-server-name kubernetes` was left out of the kubeconfig |
+| `kubectl` reports `x509: certificate is valid for ... not <address>` | The kubeconfig was not made with `labctl ui kubeconfig`, so `tls-server-name: kubernetes` is missing |
 | `curl: (60) SSL certificate problem` | `server.crt` was not passed with `--cacert`, or the certificate was replaced since it was copied |
 
 ## Teardown

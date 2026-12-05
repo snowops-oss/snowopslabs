@@ -25,6 +25,9 @@ labctl ui --ui-dir src/ui/dist        # serve the UI live from disk during devel
 | `--tls-key` | - | TLS private key (PEM) |
 | `--tls-self-signed` | `false` | serve HTTPS with a self-signed certificate for this machine's host name and addresses. It is made once, kept in `~/.snowops/state/<cluster>/tls/`, and replaced when it would expire within a week or no longer covers an address. Cannot be combined with `--tls-cert` |
 
+`labctl ui kubeconfig [--address <ip>]` writes the lab's kubeconfig for another
+machine to stdout; see [Running a shared team server](#running-a-shared-team-server).
+
 The server refuses a network-exposed bind while authentication is off, because
 that would put cluster-control endpoints on the network. On a network bind it
 prints the address of every interface other machines can reach, and warns when
@@ -202,18 +205,19 @@ command under `tmux` or `nohup`: the server stops when it exits.
 **3. Give people `kubectl`.** The k3d cluster's API listens on every interface
 of the lab machine, but its certificate does not name the machine's address,
 so the kubeconfig names the address and checks the certificate against
-`kubernetes`, a name it does carry. Set `IP` to the address in the first URL
-`labctl ui` printed, and `CLUSTER` to the lab's `CLUSTER_NAME` (`snowops`
-unless you changed it):
+`kubernetes`, a name it does carry. `labctl ui kubeconfig` writes that file.
+Give it the address in the first URL `labctl ui` printed, or leave `--address`
+out to use that address:
 
 ```bash
-IP=<lab machine address>
-CLUSTER=<cluster name>
-k3d kubeconfig get "$CLUSTER" > team.kubeconfig
-PORT=$(kubectl --kubeconfig team.kubeconfig config view -o jsonpath='{.clusters[0].cluster.server}' | sed 's/.*://')
-kubectl --kubeconfig team.kubeconfig config set-cluster "k3d-$CLUSTER" --server "https://$IP:$PORT" --tls-server-name kubernetes
+labctl ui kubeconfig --address <lab machine address> > team.kubeconfig
 kubectl --kubeconfig team.kubeconfig get nodes
 ```
+
+The command checks that the cluster's API answers at the address before it
+prints anything, and stops with an error when the cluster is not running or
+the address is not one of the machine's. It reads the lab's own kubeconfig
+and works for a k3d lab only.
 
 Share `team.kubeconfig` with participants. It holds the cluster's admin
 credentials, so treat it like a password and delete it after the session.

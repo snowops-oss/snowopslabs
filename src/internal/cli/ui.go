@@ -64,6 +64,7 @@ For a team server, bind to the network with authentication and HTTPS:
 	cmd.Flags().StringVar(&o.tlsKey, "tls-key", "", "path to the TLS private key (PEM)")
 	cmd.Flags().BoolVar(&o.selfSigned, "tls-self-signed", false, "serve HTTPS with a self-signed certificate for this machine's names and addresses, made once and kept in the lab state")
 	cmd.Flags().StringVar(&o.dir, "ui-dir", os.Getenv("LABCTL_UI_DIR"), "serve the UI live from this directory (e.g. src/ui/dist) instead of the embedded bundle; defaults to $LABCTL_UI_DIR")
+	cmd.AddCommand(uiKubeconfigCmd())
 	return cmd
 }
 
