@@ -13,9 +13,9 @@ import (
 )
 
 // The default client must leave headroom above the longest scenario check
-// timeout (120s in scenarios/mesh-traffic-management/scenario.yaml).
+// timeout (150s in scenarios/llm-inference-serving/scenario.yaml).
 func TestNewRunner_DefaultHTTPClientTimeout(t *testing.T) {
-	const longestScenarioCheck = 120 * time.Second
+	const longestScenarioCheck = 150 * time.Second
 	got := NewRunner().HTTPClient.Timeout
 	if got <= longestScenarioCheck {
 		t.Errorf("default HTTP client timeout = %s, want more than %s (the longest scenario check timeout)", got, longestScenarioCheck)
