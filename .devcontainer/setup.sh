@@ -1,7 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 #
-# The codespace's postCreateCommand: put labctl on PATH, then build the lab.
+# The codespace's postCreateCommand: put labctl on PATH, then labctl start
+# builds a lean lab and leaves a first incident running, so the codespace
+# opens on something to fix. welcome.sh shows its brief in the first terminal.
 # A release checkout (stable) or a SNOWOPS_VERSION override installs the
 # released labctl with install.sh; development content (main) has no release,
 # so labctl is built from this clone instead.
@@ -25,4 +27,6 @@ case "${SNOWOPS_VERSION:-}:$version" in
   *) "$LAB_DIR/install.sh" ;;
 esac
 
-labctl init
+labctl start
+mkdir -p "$HOME/.snowops"
+: >"$HOME/.snowops/welcome-pending"

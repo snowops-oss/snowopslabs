@@ -10,7 +10,7 @@ SnowOps Labs with nothing installed on your own computer.
 
 - **A GitHub account.** Codespaces bills your account, not this repository.
   GitHub gives personal accounts a free monthly allowance of core hours; the
-  lab asks for a 4-core machine, so every hour it runs uses four of them. The
+  lab asks for a 2-core machine, so every hour it runs uses two of them. The
   current allowance is on GitHub's
   [Codespaces billing page](https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-codespaces/about-billing-for-github-codespaces).
 - Nothing else. Docker, `labctl`, `kubectl`, `helm` and `k3d` are installed
@@ -21,24 +21,26 @@ SnowOps Labs with nothing installed on your own computer.
 1. Click **Open in GitHub Codespaces** above. It opens the `stable` branch,
    the latest release, which is what `install.sh` needs. With `quickstart=1`,
    GitHub reopens your existing codespace instead of creating a second one.
-2. Keep the 4-core machine type and create the codespace.
+2. Keep the 2-core machine type and create the codespace. Pick 4 cores
+   instead if you plan to run the heavier scenarios (Kafka, service mesh,
+   GitOps).
 3. Wait. While VS Code loads, the setup runs `./install.sh` and then
-   `labctl init` in the creation log. The first run takes about five to ten
-   minutes and ends with the lab's URLs.
+   `labctl start` in the creation log: it builds a lean lab (the cluster and
+   ingress), deploys an app and breaks it. The first run takes about five to
+   ten minutes.
 
 A codespace created on `main` (for example from the repository's **Code**
 button) is development content with no labctl release, so the setup builds
 `labctl` from that clone with `make cli-install` instead of running
 `./install.sh`. That adds a few minutes to the first run.
 
-When it finishes, open a terminal (**Terminal → New Terminal**) and run:
+When it finishes, the first terminal shows your incident: what is broken and
+the commands that help (`labctl incident hint`, `labctl incident status`).
+The dashboard opens in a browser tab with the same incident and its guide.
+Fix it with `kubectl`, as you would at work.
 
-```bash
-labctl start
-```
-
-It deploys the app, breaks it and tells you where to begin. The lab is
-already built, so it skips that step. Then try a scenario, as in the
+To get the brief again, run `labctl start`: it keeps the lab and does not
+break the app a second time. When you have fixed it, try a scenario, as in the
 [README](../../README.md#your-first-lab):
 
 ```bash
@@ -48,14 +50,12 @@ labctl scenario verify observability-sre
 
 ## Open the dashboard
 
-```bash
-labctl ui
-```
-
-Codespaces forwards port 3939 and opens the dashboard in a new browser tab.
+The codespace starts the dashboard for you each time it starts (its output is
+in `~/.snowops/ui.log`). Codespaces forwards port 3939 and opens it in a new
+browser tab. If you stopped it, run `labctl ui` again.
 If the tab does not open, use the **Ports** panel and click the globe icon on
-the `labctl dashboard` row. `labctl ui` also prints that it could not open a
-browser; that message is expected here.
+the `labctl dashboard` row. The log says it could not open a browser; that
+message is expected here.
 
 ## Reach Grafana and other web UIs
 
@@ -64,7 +64,10 @@ On your own machine the lab serves its web UIs at names such as
 inside the codespace, so commands and checks that use them work in the
 terminal, and links to them in the dashboard do not open in your browser.
 
-Forward the service to a port instead. For Grafana:
+The codespace's lean lab has no Grafana until a scenario installs it, or you
+add it with `labctl platform up monitoring/metrics/prometheus` and
+`labctl platform up monitoring/grafana`. Then forward the service to a port.
+For Grafana:
 
 ```bash
 kubectl -n monitoring port-forward svc/grafana 3000:80

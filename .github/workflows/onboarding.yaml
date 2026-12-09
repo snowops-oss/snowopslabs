@@ -8,8 +8,9 @@
 # with --deploy-prereqs, status and teardown.
 #
 # The codespaces job builds .devcontainer/ with the devcontainer CLI and lets
-# its own setup run install.sh and labctl init, as a new codespace does, then
-# runs a scenario from inside the container.
+# its own setup run install.sh and labctl start, as a new codespace does, then
+# resolves the incident start left running and runs a scenario from inside the
+# container.
 name: onboarding
 
 on:
@@ -26,6 +27,7 @@ on:
       - src/internal/config/**
       - src/internal/service/admission/**
       - src/internal/cli/init_cmd.go
+      - src/internal/cli/start.go
       - src/internal/cli/doctor.go
       - src/internal/cli/prereqs.go
       - .devcontainer/**
@@ -151,7 +153,7 @@ jobs:
       - name: Install the devcontainer CLI
         run: npm install -g @devcontainers/cli@0.88.0
 
-      # The container's postCreateCommand runs install.sh and labctl init.
+      # The container's postCreateCommand runs install.sh and labctl start.
       # SNOWOPS_* point install.sh at the snapshot, mounted with the workspace.
       - name: Create the codespace container and run its setup
         run: |
@@ -160,10 +162,10 @@ jobs:
             --remote-env "SNOWOPS_VERSION=${{ steps.release.outputs.version }}" \
             --remote-env "SNOWOPS_RELEASE_URL=file://${rel}"
 
-      - name: Run a scenario from a codespace terminal
+      - name: Resolve the first incident, then run a scenario from a codespace terminal
         run: |
           devcontainer exec --workspace-folder . sh -c \
-            'labctl doctor && labctl scenario up env-promotion --deploy-prereqs && labctl status'
+            'labctl doctor && labctl incident resolve && labctl scenario up env-promotion --deploy-prereqs && labctl status'
 
       - name: Dump cluster state on failure
         if: failure()

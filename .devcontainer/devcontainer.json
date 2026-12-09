@@ -12,10 +12,11 @@
       "version": "22"
     }
   },
-  // A 4-core codespace has 16 GB: the platform, one scenario and the heavier
-  // scenarios (Kafka, mesh, GitOps) all fit, and init finishes faster.
+  // The lean lab labctl start builds fits a 2-core codespace, which uses half
+  // the free core hours of a 4-core one. Pick 4 cores (16 GB) when creating it
+  // for the heavier scenarios (Kafka, mesh, GitOps).
   "hostRequirements": {
-    "cpus": 4,
+    "cpus": 2,
     "memory": "8gb",
     "storage": "32gb"
   },
@@ -26,6 +27,8 @@
     "GOTOOLCHAIN": "auto"
   },
   "postCreateCommand": "sh .devcontainer/setup.sh",
+  "postStartCommand": "sh .devcontainer/ui.sh",
+  "postAttachCommand": "sh .devcontainer/welcome.sh",
   "portsAttributes": {
     "3939": {
       "label": "labctl dashboard",
