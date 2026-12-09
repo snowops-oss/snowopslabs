@@ -31,8 +31,15 @@ button) is development content with no labctl release, so the setup builds
 `labctl` from that clone with `make cli-install` instead of running
 `./install.sh`. That adds a few minutes to the first run.
 
-When it finishes, open a terminal (**Terminal → New Terminal**) and run a
-scenario, as in the [README](../../README.md#your-first-lab):
+When it finishes, open a terminal (**Terminal → New Terminal**) and run:
+
+```bash
+labctl start
+```
+
+It deploys the app, breaks it and tells you where to begin. The lab is
+already built, so it skips that step. Then try a scenario, as in the
+[README](../../README.md#your-first-lab):
 
 ```bash
 labctl scenario up observability-sre --deploy-prereqs

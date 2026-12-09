@@ -25,7 +25,7 @@ Clone the latest release wherever you keep projects, then install the matching
 git clone --branch stable https://github.com/snowops-oss/snowopslabs.git
 cd snowopslabs
 ./install.sh
-labctl init
+labctl start
 ```
 
 `git` comes with Apple's Command Line Tools; if they are missing, the first
@@ -35,7 +35,12 @@ If `~/.local/bin` is not on your `PATH`, the installer prints one command that
 adds it to `~/.zshrc` (or `~/.bash_profile` on bash), creating that file for
 you if it is missing - paste it as it is, then open a new terminal.
 
-`init` installs `kubectl`, `helm`, `k3d`, `colima`, `docker` and
+`labctl start` is the one command to run first. It builds a lean lab with
+`labctl init --lean` (the cluster and ingress, no metrics or Grafana), deploys the
+app, breaks it and tells you where to begin. It is safe to re-run. For the full
+lab with Grafana, run `labctl init` instead.
+
+What `init` does: it installs `kubectl`, `helm`, `k3d`, `colima`, `docker` and
 `docker-buildx` with Homebrew (a tool you already have at a new enough version
 is left alone), starts colima, creates the cluster and installs the platform.
 It finishes with the lab's URLs. Then:

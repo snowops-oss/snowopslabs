@@ -39,9 +39,9 @@ your browser through GitHub Codespaces.
 ```bash
 git clone --branch stable https://github.com/snowops-oss/snowopslabs.git
 cd snowopslabs && ./install.sh
-labctl init                                              # cluster + platform, 5 to 10 minutes
-labctl incident inject crashloop-bad-config --deploy-prereqs
-labctl incident status                                   # hints, and whether you fixed it
+labctl start                                             # a lab and your first broken app, 5 to 10 minutes
+labctl incident status                                   # whether you fixed it
+labctl incident hint                                     # a hint, when you are stuck
 ```
 
 No Docker on this machine? [Open it in GitHub Codespaces](https://codespaces.new/snowops-oss/snowopslabs/tree/stable?quickstart=1)
@@ -211,6 +211,18 @@ It builds the lab in a 4-core codespace on your GitHub account with the same
 ## Your first lab
 
 ```bash
+labctl start
+```
+
+`start` builds a lean lab if there is none, deploys the app, breaks it and
+tells you where to begin: your first incident, with the commands that help.
+Every step is safe to re-run, so run it again after a reboot. The lean lab is
+the cluster and ingress, with no metrics or Grafana. Pass a fault name to pick
+the incident (`labctl start oom-kill`; `labctl incident list` shows them all).
+
+What `start` does, step by step, is the longer route below. First the lab:
+
+```bash
 labctl init
 ```
 
@@ -238,7 +250,7 @@ labctl scenario verify observability-sre     # how you're doing
 labctl scenario down observability-sre       # when you're done
 ```
 
-Break something and fix it:
+Break something and fix it (`labctl start` does this for you, with the lab):
 
 ```bash
 labctl incident inject crashloop-bad-config --deploy-prereqs

@@ -165,45 +165,11 @@ explicitly named faults.`,
 			return err
 		}
 
-		if err := preflightTargets(cmd.Context(), f.RequiredTargets()); err != nil {
-			return fmt.Errorf("incident %s cannot start: %w", f.Name, err)
-		}
-		if err := ensurePlatformPrereqs(cmd.Context(), os.Stdout, f.Prerequisites.Platform, injectDeployPrereqs); err != nil {
+		if err := prepareFault(cmd.Context(), os.Stdout, f, injectDeployPrereqs); err != nil {
 			return err
 		}
-		// The apps the fault needs, and its target when that is a repo app,
-		// must be running first (or deployed with --deploy-prereqs).
-		if err := ensureAppsDeployed(cmd.Context(), faultApps(f), injectDeployPrereqs); err != nil {
+		if err := injectFault(cmd, f, injectSilent, injectForce); err != nil {
 			return err
-		}
-
-		// Check preconditions, run inject.sh through the run engine, and on
-		// success record the active incident.
-		if active, aerr := incEng.Active(); aerr != nil {
-			return aerr
-		} else if active != nil && !injectForce {
-			return incident.ActiveError(active)
-		}
-		if err := incEng.Preflight(f); err != nil {
-			return err
-		}
-		target := incsvc.Target(incEng.ResolvedTarget(f))
-		// In silent mode neither the run's name nor what inject.sh prints may
-		// reach the terminal: both say which fault this is.
-		out, label := cmd.OutOrStdout(), "inject "+name
-		if injectSilent {
-			out, label = io.Discard, "inject (hidden fault)"
-		}
-		if err := runIncidentOp(cmd, out, label, func(ctx context.Context, svc *incsvc.Service) (string, error) {
-			if injectSilent {
-				return svc.InjectSilently(ctx, name, target)
-			}
-			return svc.Inject(ctx, name, target)
-		}); err != nil {
-			return injectFailed(err, name)
-		}
-		if err := incEng.MarkInjected(name, injectSilent); err != nil {
-			return fmt.Errorf("recording active incident: %w", err)
 		}
 
 		fmt.Println()
@@ -219,6 +185,55 @@ explicitly named faults.`,
 		fmt.Println("  labctl incident resolve   # escape hatch - undo the fault")
 		return nil
 	},
+}
+
+// prepareFault checks that the lab can take the fault and gets the platform
+// and apps it needs running. With deploy it installs and deploys what is
+// missing; otherwise it reports what is.
+func prepareFault(ctx context.Context, out io.Writer, f *incident.Fault, deploy bool) error {
+	if err := preflightTargets(ctx, f.RequiredTargets()); err != nil {
+		return fmt.Errorf("incident %s cannot start: %w", f.Name, err)
+	}
+	if err := ensurePlatformPrereqs(ctx, out, f.Prerequisites.Platform, deploy); err != nil {
+		return err
+	}
+	// The apps the fault needs, and its target when that is a repo app,
+	// must be running first (or deployed with --deploy-prereqs).
+	return ensureAppsDeployed(ctx, faultApps(f), deploy)
+}
+
+// injectFault checks that no other incident is active (unless force), runs the
+// fault's inject script through the run engine and, on success, records the
+// active incident. In silent mode nothing it prints names the fault.
+func injectFault(cmd *cobra.Command, f *incident.Fault, silent, force bool) error {
+	name := f.Name
+	if active, aerr := incEng.Active(); aerr != nil {
+		return aerr
+	} else if active != nil && !force {
+		return incident.ActiveError(active)
+	}
+	if err := incEng.Preflight(f); err != nil {
+		return err
+	}
+	target := incsvc.Target(incEng.ResolvedTarget(f))
+	// In silent mode neither the run's name nor what inject.sh prints may
+	// reach the terminal: both say which fault this is.
+	out, label := cmd.OutOrStdout(), "inject "+name
+	if silent {
+		out, label = io.Discard, "inject (hidden fault)"
+	}
+	if err := runIncidentOp(cmd, out, label, func(ctx context.Context, svc *incsvc.Service) (string, error) {
+		if silent {
+			return svc.InjectSilently(ctx, name, target)
+		}
+		return svc.Inject(ctx, name, target)
+	}); err != nil {
+		return injectFailed(err, name)
+	}
+	if err := incEng.MarkInjected(name, silent); err != nil {
+		return fmt.Errorf("recording active incident: %w", err)
+	}
+	return nil
 }
 
 // injectFailed adds to an inject's error how to put the lab back, since a

@@ -40,57 +40,67 @@ With --lean the platform is the ingress only: no metrics stack and no Grafana.
 That starts faster and uses less memory. Add monitoring later with
 'labctl platform up'.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ctx, out := cmd.Context(), cmd.OutOrStdout()
-
-		fmt.Fprintln(out, "=== Setting up tools ===")
-		if err := scriptExec.RunScript("bootstrap/setup-tools.sh", cfg.Profile); err != nil {
-			return fmt.Errorf("setup-tools failed: %w", err)
-		}
-
-		if cfg.Profile != "incluster" {
-			platform := capacity.Platform{GOOS: runtime.GOOS, WSL: isWSL()}
-			if err := preflightDocker(ctx, out, toolchain.NewExec(), platform); err != nil {
-				return err
-			}
-		}
-
-		fmt.Fprintln(out, "\n=== Creating runtime ===")
-		if err := scriptExec.RunScript(fmt.Sprintf("runtimes/%s/up.sh", cfg.Profile), cfg.ClusterName); err != nil {
-			return fmt.Errorf("bringing up the cluster failed: %w", err)
-		}
-		reloadIngress()
-
-		// An existing lab has nothing to install, and helm upgrades would race
-		// pods that are still restarting, so it only waits for them instead.
-		if namespaces, ok := baselineDeployed(ctx, baselineComponents(initLean)); ok {
-			fmt.Fprintln(out, "\n=== Platform already installed - waiting for it to be ready ===")
-			if err := waitPodsReady(ctx, out, namespaces); err != nil {
-				return err
-			}
-		} else {
-			fmt.Fprintln(out, "\n=== Installing platform ===")
-			if err := platformInstall(cmd, args, initLean); err != nil {
-				return err
-			}
-		}
-		if err := checkClusterHealthy(ctx, out); err != nil {
+		if err := runInit(cmd, args, initLean); err != nil {
 			return err
 		}
-		if err := moveLegacyDomain(out); err != nil {
-			return err
-		}
-		// Both checks go through Grafana, which a lean lab does not install.
-		if !initLean {
-			if err := ensureIngressReachable(ctx, out); err != nil {
-				return err
-			}
-			if err := ensureGrafanaQueriesPrometheus(ctx, out); err != nil {
-				return err
-			}
-		}
-		printPostInitHints(out, initLean)
+		printPostInitHints(cmd.OutOrStdout(), initLean)
 		return nil
 	},
+}
+
+// runInit builds the lab: tools, Docker check, cluster, platform and the checks
+// that prove it answers. It does not print the closing hints, so `labctl start`
+// can end with its own. A lean lab has the cluster and ingress only.
+func runInit(cmd *cobra.Command, args []string, lean bool) error {
+	ctx, out := cmd.Context(), cmd.OutOrStdout()
+
+	fmt.Fprintln(out, "=== Setting up tools ===")
+	if err := scriptExec.RunScript("bootstrap/setup-tools.sh", cfg.Profile); err != nil {
+		return fmt.Errorf("setup-tools failed: %w", err)
+	}
+
+	if cfg.Profile != "incluster" {
+		platform := capacity.Platform{GOOS: runtime.GOOS, WSL: isWSL()}
+		if err := preflightDocker(ctx, out, toolchain.NewExec(), platform); err != nil {
+			return err
+		}
+	}
+
+	fmt.Fprintln(out, "\n=== Creating runtime ===")
+	if err := scriptExec.RunScript(fmt.Sprintf("runtimes/%s/up.sh", cfg.Profile), cfg.ClusterName); err != nil {
+		return fmt.Errorf("bringing up the cluster failed: %w", err)
+	}
+	reloadIngress()
+
+	// An existing lab has nothing to install, and helm upgrades would race
+	// pods that are still restarting, so it only waits for them instead.
+	if namespaces, ok := baselineDeployed(ctx, baselineComponents(lean)); ok {
+		fmt.Fprintln(out, "\n=== Platform already installed - waiting for it to be ready ===")
+		if err := waitPodsReady(ctx, out, namespaces); err != nil {
+			return err
+		}
+	} else {
+		fmt.Fprintln(out, "\n=== Installing platform ===")
+		if err := platformInstall(cmd, args, lean); err != nil {
+			return err
+		}
+	}
+	if err := checkClusterHealthy(ctx, out); err != nil {
+		return err
+	}
+	if err := moveLegacyDomain(out); err != nil {
+		return err
+	}
+	// Both checks go through Grafana, which a lean lab does not install.
+	if !lean {
+		if err := ensureIngressReachable(ctx, out); err != nil {
+			return err
+		}
+		if err := ensureGrafanaQueriesPrometheus(ctx, out); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // preflightDocker fails when the Docker engine cannot be reached or is below

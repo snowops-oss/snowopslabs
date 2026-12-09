@@ -9,6 +9,7 @@ the guide for your OS.
 
 | You want to… | Run |
 |---|---|
+| Go from nothing to a first broken app to fix | `labctl start [fault]`: builds a lean lab if there is none, deploys the app, injects the fault (default `crashloop-bad-config`) and prints how to begin. Safe to re-run |
 | Bring the lab back after a reboot | `labctl init`: it starts Docker, restarts the cluster and waits for it, keeping your apps and scenarios |
 | Build a lighter lab: the cluster and ingress, no metrics or Grafana | `labctl init --lean`; add monitoring later with `labctl platform up monitoring/metrics/prometheus` and `labctl platform up monitoring/grafana` |
 | See what is running and whether it is healthy | `labctl status` (or the dashboard) |

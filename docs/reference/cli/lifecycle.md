@@ -6,10 +6,32 @@ Building the lab, checking the machine, and reading back what labctl did.
 
 | Command | What it does |
 |---|---|
+| `labctl start [fault]` | Start here. From nothing to a first broken app to fix, with no choices: builds a lean lab if the cluster does not answer, deploys the app the fault needs, injects the fault and prints the brief. See [`start`](#start). |
 | `labctl init` | Install tools, start Docker at the lab's size, check Docker's resources, create the cluster, install the platform, then check the cluster is healthy. A lab still on the old `*.k3d.local` or `*.kind.local` hostnames moves to `*.localhost` in place. Safe to re-run: it is also how the lab comes back after a reboot. `labctl init --lean` builds a lighter lab: the cluster and ingress only, with no metrics stack and no Grafana (see [Lean lab](#lean-lab)). |
 | `labctl teardown` | Deactivate scenarios and incidents, destroy apps, remove the platform, delete the cluster. |
 | `labctl reset` | `teardown` followed by `init`. |
 | `labctl status` | Cluster info, platform health and deployed apps in one view. It names the cluster context the lab targets and says when your current kubectl context is another one; labctl itself always uses the lab's own kubeconfig. When the cluster is configured but not answering it says so, with the reason, instead of listing everything as not installed. On a k3d lab it also reports an inotify limit a Docker VM restart reset and nodes `NotReady` while their container is up, with the commands that recover them; it changes nothing itself. |
+
+### `start`
+
+`labctl start [fault]` takes only an optional fault name, which defaults to
+`crashloop-bad-config`; an unknown name is refused before anything is touched.
+It prints four numbered steps, and every step is safe to re-run:
+
+1. **The lab.** If the cluster answers it says so and moves on. Otherwise it
+   runs `labctl init --lean` (see [Lean lab](#lean-lab)), without init's
+   closing summary.
+2. **The apps.** It deploys the apps and platform components the fault needs, as
+   `labctl incident inject --deploy-prereqs` does.
+3. **The fault.** It injects the fault. If that fault is already active it is
+   not injected again. If a different incident is active, `start` stops and
+   names it: run `labctl incident resolve` first.
+4. **The brief.** It names the incident and describes what the learner sees,
+   then lists `labctl incident hint`, `labctl incident status`, `labctl ui` and
+   `labctl incident resolve`.
+
+The longer route, with the same result, is `labctl init --lean`,
+`labctl app deploy <app>` and `labctl incident inject <fault>`.
 
 ### What `init` checks
 

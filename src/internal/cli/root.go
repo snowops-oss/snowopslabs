@@ -271,7 +271,7 @@ const (
 
 // commandGroups assigns every top-level command to its help group.
 var commandGroups = map[string]string{
-	"learn": groupLearn, "challenge": groupLearn, "incident": groupLearn, "scenario": groupLearn, "results": groupLearn,
+	"start": groupLearn, "learn": groupLearn, "challenge": groupLearn, "incident": groupLearn, "scenario": groupLearn, "results": groupLearn,
 	"init": groupLab, "reset": groupLab, "teardown": groupLab, "setup-tools": groupLab, "status": groupLab,
 	"ui": groupLab, "doctor": groupLab, "check": groupLab, "lab": groupLab, "runtime": groupLab,
 	"platform": groupLab, "service": groupLab, "app": groupLab, "hosts": groupLab, "traffic": groupLab,

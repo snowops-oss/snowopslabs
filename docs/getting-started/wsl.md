@@ -29,8 +29,13 @@ cd ~
 git clone --branch stable https://github.com/snowops-oss/snowopslabs.git
 cd snowopslabs
 ./install.sh
-labctl init
+labctl start
 ```
+
+`labctl start` is the one command to run first. It builds a lean lab with
+`labctl init --lean` (the cluster and ingress, no metrics or Grafana), deploys the
+app, breaks it and tells you where to begin. It is safe to re-run. For the full
+lab with Grafana, run `labctl init` instead.
 
 What `init` tells you, and what to do:
 
