@@ -15,6 +15,7 @@ setup() {
   export WORKLOAD_NAMESPACE=shop WORKLOAD_NAME=cart
   export MONITORING_NAMESPACE=monitoring FAULT_WAIT_SECONDS=0 FAULT_SAMPLE_SECONDS=0
   export DOMAIN_SUFFIX=lab.test INGRESS_URL_SUFFIX=lab.test
+  export LAB_STATE_DIR="$BATS_TEST_TMPDIR/state"
   export PKI_DIR="$BATS_FILE_TMPDIR/pki"
   mkdir -p "$PKI_DIR"
   stub_command sleep
@@ -22,6 +23,8 @@ setup() {
 }
 
 teardown() {
+  # Removing the marker ends any load a test started from this machine.
+  rm -rf "$LAB_STATE_DIR"
   stub_teardown
 }
 
@@ -115,6 +118,8 @@ case "$*" in
       echo "cart-abc ${TOP_CPU-5m} ${WORKING_SET-20Mi}"
     fi
     ;;
+  # TRAFFIC_PHASE: the phase of the traffic generator's pod
+  *"get pods"*"app=traffic-k6"*) printf '%s' "${TRAFFIC_PHASE-Running}" ;;
   # OOM_PODS: pods that show an OOMKill from the second look on, i.e. after
   # inject has noted the ones already in that state
   *"get pods"*"lastState.terminated.reason"*)
@@ -734,10 +739,24 @@ STUB
 
 @test "oom-kill: a new OOMKilled pod ends the wait" {
   fake_clock
-  OOM_PODS="cart-new=OOMKilled" run env FAULT_WAIT_SECONDS=120 bash "$ROOT/incidents/oom-kill/inject.sh"
+  OOM_PODS="cart-new=OOMKilled:137" run env FAULT_WAIT_SECONDS=120 bash "$ROOT/incidents/oom-kill/inject.sh"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"Done."* ]] || false
   refute_called kubectl "delete configmap labfault-oom-kill"
+}
+
+@test "oom-kill: a pod killed with exit code 137 and no OOMKilled reason ends the wait" {
+  fake_clock
+  OOM_PODS="cart-new=Error:137" run env FAULT_WAIT_SECONDS=120 bash "$ROOT/incidents/oom-kill/inject.sh"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"Done."* ]] || false
+}
+
+@test "oom-kill: a pod that exited with another code does not end the wait" {
+  fake_clock
+  OOM_PODS="cart-new=Error:1" run env FAULT_WAIT_SECONDS=120 bash "$ROOT/incidents/oom-kill/inject.sh"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"The lab is back as it was"* ]] || false
 }
 
 @test "oom-kill: a second inject changes nothing, even after the limit was tightened" {
@@ -784,6 +803,94 @@ STUB
 @test "oom-kill: resolve stops the traffic inject started" {
   resolve oom-kill
   assert_called kubectl "delete job traffic-k6"
+}
+
+# wait_for_call <kubectl-arg-substring> - the load runs in the background, so
+# give its first request a moment to reach the stub.
+wait_for_call() {
+  local i=0
+  while [ "$i" -lt 50 ]; do
+    grep -q -- "$1" "$STUB_LOG" && return 0
+    /bin/sleep 0.1
+    i=$((i + 1))
+  done
+  echo "no call containing: $1" >&2
+  return 1
+}
+
+# inject_without_generator injects oom-kill on a lab whose k6 pod cannot run,
+# with one request loop; fd 3 is closed so bats does not wait on the loop.
+inject_without_generator() {
+  TRAFFIC_PHASE=Pending FAULT_LOAD_WORKERS=1 run bash "$ROOT/incidents/oom-kill/inject.sh" 3>&-
+}
+
+@test "oom-kill: inject with a working generator sends no requests from this machine" {
+  inject oom-kill
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"from this machine"* ]] || false
+  [ ! -e "$LAB_STATE_DIR/incident-load/oom-kill.run" ]
+  refute_called kubectl "get --raw"
+}
+
+@test "oom-kill: inject sends the requests itself when the generator pod cannot run" {
+  inject_without_generator
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"Sending the requests from this machine"* ]] || false
+  assert_called kubectl "delete job traffic-k6"
+  [ -s "$LAB_STATE_DIR/incident-load/oom-kill.run" ]
+  wait_for_call "get --raw /api/v1/namespaces/shop/services/cart:8080/proxy/"
+}
+
+@test "oom-kill: inject sends the requests itself when the generator cannot be applied" {
+  FAIL_ON="create configmap traffic-profile" FAULT_LOAD_WORKERS=1 run bash "$ROOT/incidents/oom-kill/inject.sh" 3>&-
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"Sending the requests from this machine"* ]] || false
+  wait_for_call "get --raw /api/v1/namespaces/shop/services/cart:8080/proxy/"
+}
+
+@test "oom-kill: the requests sent from this machine still end in an OOMKill wait that can succeed" {
+  fake_clock
+  OOM_PODS="cart-new=OOMKilled:137" TRAFFIC_PHASE=Pending FAULT_WAIT_SECONDS=120 FAULT_LOAD_WORKERS=1 \
+    run bash "$ROOT/incidents/oom-kill/inject.sh" 3>&-
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"Done."* ]] || false
+}
+
+@test "oom-kill: a fault that never bites stops the requests it sent" {
+  fake_clock
+  TRAFFIC_PHASE=Pending FAULT_WAIT_SECONDS=120 FAULT_LOAD_WORKERS=1 \
+    run bash "$ROOT/incidents/oom-kill/inject.sh" 3>&-
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"The lab is back as it was"* ]] || false
+  [ ! -e "$LAB_STATE_DIR/incident-load/oom-kill.run" ]
+}
+
+@test "oom-kill: resolve stops the requests sent from this machine, and nothing is left running" {
+  inject_without_generator
+  [ "$status" -eq 0 ]
+  wait_for_call "get --raw"
+  pid="$(cat "$LAB_STATE_DIR/incident-load/oom-kill.pid")"
+  kill -0 "$pid"
+  resolve oom-kill
+  [ "$status" -eq 0 ]
+  [ ! -e "$LAB_STATE_DIR/incident-load/oom-kill.run" ]
+  [ ! -e "$LAB_STATE_DIR/incident-load/oom-kill.pid" ]
+  i=0
+  while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 50 ]; do /bin/sleep 0.1; i=$((i + 1)); done
+  ! kill -0 "$pid" 2>/dev/null
+}
+
+@test "oom-kill: resolve with no load running is not an error" {
+  resolve oom-kill
+  [ "$status" -eq 0 ]
+}
+
+@test "oom-kill: a second inject replaces the requests instead of doubling them" {
+  inject_without_generator
+  first="$(cat "$LAB_STATE_DIR/incident-load/oom-kill.run")"
+  RECORD_original_limit=256Mi RECORD_fault_limit=15Mi MEM_LIMIT=512Mi inject_without_generator
+  [ "$status" -eq 0 ]
+  [ "$(cat "$LAB_STATE_DIR/incident-load/oom-kill.run")" != "$first" ]
 }
 
 # ── Stale bookkeeping from earlier drills ─────────────────────────────────────

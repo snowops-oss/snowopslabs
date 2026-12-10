@@ -1,10 +1,10 @@
 # Hints: network-blackhole
 
 ## Hint 1
-The page came from the edge, not from the app, and the app says it is fine:
+The page came from the caller, not from the app, and the app says it is fine:
 pods Running, probes green, logs quiet. Nothing is even reaching it to be
 logged. Trust the app and suspect the path to it: walk the request hop by hop,
-ingress → Service → Endpoints → pod, and find where it dies.
+caller → Service → Endpoints → pod, and find where it dies.
 
 ## Hint 2
 `kubectl get endpoints {{.WorkloadName}} -n {{.WorkloadNamespace}}` shows healthy endpoints, and

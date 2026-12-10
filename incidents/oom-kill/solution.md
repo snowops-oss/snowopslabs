@@ -39,12 +39,17 @@ prints a revision's pod template; the revision before the change shows the
 pre-fault values.)
 
 The fault runs the k6 generator to create the load that makes the limit bite.
+When the cluster cannot run the generator (its image cannot be pulled), the
+fault sends the requests from this machine through the API server instead.
 Fixing the limit closes the incident without running `resolve.sh`, so stop the
 load yourself when you are done:
 
 ```bash
 labctl traffic stop
 ```
+
+`labctl incident resolve` also stops the requests sent from this machine; left
+alone they stop by themselves after 30 minutes.
 
 ## Real-world parallel
 

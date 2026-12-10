@@ -101,7 +101,8 @@ serving_checks() {
 # ── oom-kill ──────────────────────────────────────────────────────────────────
 
 # RS lists "<owner>=<pod-template-hash>" for each ReplicaSet scaled above zero;
-# TERMINATED is the last-terminated reason of the pods in the serving one.
+# TERMINATED and EXIT_CODES are the last-terminated reasons and exit codes of
+# the pods in the serving one.
 oom_stub() {
   stub_script kubectl <<'STUB'
 case "$*" in
@@ -113,6 +114,7 @@ case "$*" in
   *"get deploy"*"jsonpath={.spec.replicas}"*) echo "${REPLICAS-2}" ;;
   *"get deploy"*"jsonpath={.status.readyReplicas}"*) echo "${READY-2}" ;;
   *"get rs"*) [ -z "${RS-cart=abc123}" ] || printf '%s\n' "${RS-cart=abc123}" ;;
+  *"get pods"*"pod-template-hash=abc123"*"terminated.exitCode"*) printf '%s' "${EXIT_CODES:-}" ;;
   *"get pods"*"pod-template-hash=abc123"*) printf '%s' "${TERMINATED:-}" ;;
   *"get pods"*) echo "cart-abc123-xyz   false   OOMKilled   4" ;;
 esac
@@ -130,6 +132,19 @@ STUB
   TERMINATED="OOMKilled OOMKilled" check oom-kill
   [ "$status" -ne 0 ]
   [[ "$output" == *"OOMKilled"* ]] || false
+}
+
+@test "oom-kill fails while the fault is in on a runtime that reports the kill as Error 137" {
+  oom_stub
+  TERMINATED="Error" EXIT_CODES="137" check oom-kill
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"exit code 137"* ]] || false
+}
+
+@test "oom-kill passes pods that last exited with another code" {
+  oom_stub
+  TERMINATED="Error Completed" EXIT_CODES="1 0 1137" check oom-kill
+  [ "$status" -eq 0 ]
 }
 
 @test "oom-kill fails while the rollout is stalled, and shows the pods" {
@@ -174,6 +189,9 @@ selector_stub() {
 healthy_selector='{"app.kubernetes.io/name":"cart"}'
 healthy_labels='{"app.kubernetes.io/name":"cart","tier":"web"}'
 case "$*" in
+  *"get ingressclass"*) printf '%s' "${INGRESS_CLASS-ingressclass.networking.k8s.io/traefik}" ;;
+  *"get svc"*"ports[0].port"*) printf '8080' ;;
+  *"get --raw"*) printf '%s\n' "$*" >>"$STUB_DIR/raw.calls"; [ "${PROXY:-ok}" = ok ] || { echo "Error from server (ServiceUnavailable): no endpoints available for service \"cart:8080\"" >&2; exit 1; } ;;
   *"get svc"*"jsonpath={.spec.selector}"*) printf '%s' "${SELECTOR-$healthy_selector}" ;;
   *"get deploy"*"jsonpath={.spec.template.metadata.labels}"*) printf '%s' "${LABELS-$healthy_labels}" ;;
 esac
@@ -219,6 +237,40 @@ STUB
   HTTP_CODE=503 check service-selector-broken
   [ "$status" -ne 0 ]
   [[ "$output" == *"returned 503"* ]] || false
+}
+
+# A cluster with no ingress controller has no IngressClass: the Service is asked
+# through the API server's service proxy and curl is never called.
+@test "service-selector-broken without an ingress passes through the service proxy" {
+  selector_stub
+  INGRESS_CLASS="" HTTP_CODE=000 check service-selector-broken
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"answers 200 through the API server's service proxy"* ]] || false
+  grep -q "get --raw /api/v1/namespaces/shop/services/cart:8080/proxy/health" "$STUB_DIR/raw.calls"
+}
+
+@test "service-selector-broken without an ingress fails while the selector is wrong" {
+  selector_stub
+  INGRESS_CLASS="" SELECTOR='{"app.kubernetes.io/name":"cart-v2"}' check service-selector-broken
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'Service wants "cart-v2", pods are labelled "cart"'* ]] || false
+  [ ! -e "$STUB_DIR/raw.calls" ]
+}
+
+@test "service-selector-broken without an ingress fails when the proxy gets no answer, and says why" {
+  selector_stub
+  INGRESS_CLASS="" PROXY=down check service-selector-broken
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"service proxy for shop/cart (/health) returned 000"* ]] || false
+  [[ "$output" == *"no endpoints available"* ]] || false
+}
+
+@test "service-selector-broken with an ingress still asks the ingress, not the proxy" {
+  selector_stub
+  HTTP_CODE=503 PROXY=ok check service-selector-broken
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"http://cart.lab.test:8081/health returned 503"* ]] || false
+  [ ! -e "$STUB_DIR/raw.calls" ]
 }
 
 # ── stray-pod-behind-service ─────────────────────────────────────────────────
@@ -282,6 +334,9 @@ cart-debug - None -' HTTP_CODE=200 check stray-pod-behind-service
 policy_stub() {
   stub_script kubectl <<'STUB'
 case "$*" in
+  *"get ingressclass"*) printf '%s' "${INGRESS_CLASS-ingressclass.networking.k8s.io/traefik}" ;;
+  *"get svc"*"ports[0].port"*) printf '8080' ;;
+  *"get --raw"*) printf '%s\n' "$*" >>"$STUB_DIR/raw.calls"; [ "${PROXY:-ok}" = ok ] || { echo "Error from server (Forbidden): connection refused" >&2; exit 1; } ;;
   *"get networkpolicy"*)
     [ "${CLUSTER:-up}" = up ] || exit 1
     [ -z "${POLICIES:-}" ] || printf '%s\n' "$POLICIES"
@@ -1499,4 +1554,36 @@ STUB
   check rbac-forbidden-serviceaccount
   [ "$status" -ne 0 ]
   [[ "$output" == *"did not answer whether"* ]] || false
+}
+
+@test "network-blackhole without an ingress passes through the service proxy" {
+  policy_stub
+  INGRESS_CLASS="" HTTP_CODE=000 check network-blackhole
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"answers 200 through the API server's service proxy"* ]] || false
+  grep -q "get --raw /api/v1/namespaces/shop/services/cart:8080/proxy/health" "$STUB_DIR/raw.calls"
+}
+
+@test "network-blackhole without an ingress fails while the deny-all policy is in" {
+  policy_stub
+  INGRESS_CLASS="" POLICIES='default-deny-ingress|["Ingress"]|' check network-blackhole
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"admits no ingress traffic at all"* ]] || false
+  [ ! -e "$STUB_DIR/raw.calls" ]
+}
+
+@test "network-blackhole without an ingress fails when the policy is gone but the proxy gets no answer" {
+  policy_stub
+  INGRESS_CLASS="" PROXY=down check network-blackhole
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"service proxy for shop/cart (/health) returned 000"* ]] || false
+  [[ "$output" == *"connection refused"* ]] || false
+}
+
+@test "network-blackhole with an ingress still asks the ingress, not the proxy" {
+  policy_stub
+  HTTP_CODE=502 PROXY=ok check network-blackhole
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"http://cart.lab.test:8081/health returned 502"* ]] || false
+  [ ! -e "$STUB_DIR/raw.calls" ]
 }

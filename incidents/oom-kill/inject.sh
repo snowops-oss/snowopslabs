@@ -147,12 +147,31 @@ apply_limit "$LIMIT_MIB"
 # /echo, which only echo-server serves: against any other workload every request
 # is a 404, so its logs and the request dashboards show failures the fault did
 # not cause, before it bites and after it is fixed.
+#
+# The generator is a Job that pulls the k6 image. A cluster with no registry
+# route, or no copy of the image, leaves that pod Pending, and the requests are
+# then sent from this machine through the API server instead.
+TRAFFIC_NS="${TRAFFIC_NAMESPACE:-traffic}"
+generator_running() {
+  [ "$(kubectl -n "$TRAFFIC_NS" get pods -l app=traffic-k6 \
+    -o 'jsonpath={.items[*].status.phase}' 2>/dev/null || true)" = "Running" ]
+}
+
 echo "Driving allocation with the k6 traffic generator..."
-TRAFFIC_PROFILE=steady \
+if TRAFFIC_PROFILE=steady \
   TRAFFIC_TARGET="http://$DEPLOY.$NS.svc.cluster.local:8080/" \
   TRAFFIC_RPS="${FAULT_RPS:-60}" \
   TRAFFIC_DURATION="${FAULT_DURATION:-30m}" \
-  bash "$PROJECT_ROOT/src/services/traffic/start.sh"
+  bash "$PROJECT_ROOT/src/services/traffic/start.sh" && generator_running; then
+  :
+else
+  echo "The traffic generator could not start here. Sending the requests from this machine instead..."
+  bash "$PROJECT_ROOT/src/services/traffic/stop.sh" >/dev/null 2>&1 || true
+  # shellcheck source=incidents/_lib/load.sh
+  . "$LIB/load.sh"
+  load_start "$FAULT" "$NS" "$DEPLOY" / "${FAULT_LOAD_WORKERS:-4}" ||
+    echo "Could not send load either; the change may not take effect." >&2
+fi
 
 # The script returns only once a pod has been OOM-killed, so the detection
 # check never runs in the gap between the limit change and the first kill.
@@ -163,11 +182,13 @@ if [ "$WAIT_SECONDS" -le 0 ]; then
   exit 0
 fi
 
-# Pods already showing an OOMKill from an earlier drill do not count.
+# Pods already showing an OOMKill from an earlier drill do not count. A runtime
+# that cannot attribute the kill to the kernel reports reason Error with exit
+# code 137 (SIGKILL), which counts as well.
 oomkilled_pods() {
   kubectl -n "$NS" get pods \
-    -o 'jsonpath={range .items[*]}{.metadata.name}{"="}{.status.containerStatuses[0].lastState.terminated.reason}{"\n"}{end}' \
-    2>/dev/null | grep 'OOMKilled$' | cut -d= -f1 | sort || true
+    -o 'jsonpath={range .items[*]}{.metadata.name}{"="}{.status.containerStatuses[0].lastState.terminated.reason}{":"}{.status.containerStatuses[0].lastState.terminated.exitCode}{"\n"}{end}' \
+    2>/dev/null | grep -E '=OOMKilled:|:137$' | cut -d= -f1 | sort || true
 }
 ALREADY=" $(oomkilled_pods | tr '\n' ' ') "
 

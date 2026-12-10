@@ -63,13 +63,17 @@ clear_marks "$NS" "$DEPLOY"
 MON_NS="${MONITORING_NAMESPACE:-monitoring}"
 kubectl delete prometheusrule "$MARK" labfault-silent -n "$MON_NS" --ignore-not-found 2>/dev/null || true
 
-# inject.sh started the load that makes the limit bite, so resolve owns stopping
-# it. This also stops a run the user started themselves - say so rather than
-# leaving them wondering where their traffic went.
+# inject.sh started the load that makes the limit bite (the k6 generator, or
+# requests sent from this machine), so resolve owns stopping it. This also stops
+# a run the user started themselves - say so rather than leaving them wondering.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 echo "Stopping the traffic generator this fault started..."
 bash "$PROJECT_ROOT/src/services/traffic/stop.sh" >/dev/null 2>&1 || true
+# The requests sent from this machine when the generator could not run.
+# shellcheck source=incidents/_lib/load.sh
+. "$(cd "$(dirname "$0")/../_lib" && pwd)/load.sh"
+load_stop "$FAULT" || true
 
 echo "Waiting for the rollout to complete..."
 kubectl -n "$NS" rollout status "deploy/$DEPLOY" --timeout="${ROLLOUT_TIMEOUT_SECONDS:-120}s" || true

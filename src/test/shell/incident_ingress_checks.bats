@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The service-selector-broken and network-blackhole checks prove the fix by
-# calling the workload through the ingress. They build the URL from
-# INGRESS_URL_SUFFIX, which keeps the port of a lab whose ingress is not on 80.
+# calling the workload through the ingress when the cluster has one. They build
+# the URL from INGRESS_URL_SUFFIX, which keeps the port of a lab whose ingress
+# is not on 80.
 
 load 'helpers/stub'
 
@@ -15,6 +16,7 @@ setup() {
   cat >"$STUB_BIN/kubectl" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
+  *"get ingressclass"*) echo ingressclass.networking.k8s.io/traefik ;;
   *spec.selector*|*template.metadata.labels*) echo '{"app.kubernetes.io/name":"go-api"}' ;;
 esac
 EOF
