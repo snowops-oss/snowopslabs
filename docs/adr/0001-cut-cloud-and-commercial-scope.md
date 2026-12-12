@@ -8,7 +8,7 @@ superseded by [ADR-0017](0017-tracks-and-targets.md); the rest stands.
 
 v1 shipped AKS, EKS and GKE runtimes with Terraform modules, plus a full
 commercial layer (pack marketplace with OCI distribution, entitlement tiers,
-CE/Pro/Enterprise editions, and a certificate issuance framework) roughly 2,000
+edition gating, and a certificate issuance framework) roughly 2,000
 lines of Go plus CI workflows, registry tooling and docs.
 
 None of the cloud runtimes were ever executed against a real cloud account.
