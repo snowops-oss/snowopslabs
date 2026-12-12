@@ -118,3 +118,10 @@ teardown() {
   done
   [ "$count" -gt 0 ] || { echo "no provider install scripts discovered - glob or layout changed"; return 1; }
 }
+
+@test "istio installs from the chart repository that serves anonymous requests" {
+  reset_calls
+  run bash "$ROOT/platform/mesh/istio/install.sh"
+  [ "$status" -eq 0 ]
+  [[ "$(calls_for helm)" == *"repo add istio https://blob.istio.io/istio-release/charts"* ]] || false
+}

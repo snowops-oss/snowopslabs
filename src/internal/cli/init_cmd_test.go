@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/snowops-oss/snowopslabs/internal/capacity"
+	"github.com/snowops-oss/snowopslabs/internal/config"
 	"github.com/snowops-oss/snowopslabs/internal/labtest"
 	"github.com/snowops-oss/snowopslabs/internal/toolchain"
 )
@@ -163,8 +164,9 @@ func TestInit_LeanLeavesOutMonitoring(t *testing.T) {
 }
 
 func TestBaselineComponents(t *testing.T) {
-	l := newTerminal(t)
-	_ = l
+	oldCfg := cfg
+	t.Cleanup(func() { cfg = oldCfg })
+	cfg = &config.Config{IngressProvider: "traefik", MetricsProvider: "prometheus"}
 	names := func(lean bool) []string {
 		var got []string
 		for _, c := range baselineComponents(lean) {
