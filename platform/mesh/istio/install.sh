@@ -16,7 +16,7 @@ MESH_NAMESPACE="${MESH_NAMESPACE:-${WORKLOAD_NAMESPACE:-go-api}}"
 
 echo "Installing Istio ${ISTIO_VERSION} (sidecar mode)..."
 
-helm repo add istio https://istio-release.storage.googleapis.com/charts --force-update
+helm repo add istio https://blob.istio.io/istio-release/charts --force-update
 helm repo update istio
 
 # 1. CRDs + cluster resources (istio/base). Idempotent via upgrade --install.
