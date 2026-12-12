@@ -10,8 +10,10 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -247,6 +249,12 @@ var incidentStatusCmd = &cobra.Command{
 	Use:   "status",
 	Short: "Run the active incident's detection check",
 	RunE: func(cmd *cobra.Command, args []string) error {
+		// A passing status tidies up, so a reader that closes the pipe early
+		// (grep -q, head) must not kill it halfway.
+		pipe := make(chan os.Signal, 1)
+		signal.Notify(pipe, syscall.SIGPIPE)
+		defer signal.Stop(pipe)
+
 		if err := rebindToActiveIncident(); err != nil {
 			return err
 		}
