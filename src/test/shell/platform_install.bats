@@ -20,37 +20,37 @@ teardown() {
 
 @test "traefik install uses helm upgrade --install" {
   run bash "$ROOT/platform/ingress/traefik/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   assert_called helm "upgrade --install"
 }
 
 @test "traefik install is safe to run twice (converges)" {
   run bash "$ROOT/platform/ingress/traefik/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   reset_calls
   run bash "$ROOT/platform/ingress/traefik/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   assert_called helm "upgrade --install"
 }
 
 @test "prometheus install uses helm upgrade --install" {
   run bash "$ROOT/platform/monitoring/metrics/prometheus/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   assert_called helm "upgrade --install"
 }
 
 @test "prometheus install is safe to run twice (converges)" {
   run bash "$ROOT/platform/monitoring/metrics/prometheus/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   reset_calls
   run bash "$ROOT/platform/monitoring/metrics/prometheus/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   assert_called helm "upgrade --install"
 }
 
 @test "grafana install uses helm upgrade --install" {
   run bash "$ROOT/platform/monitoring/grafana/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   assert_called helm "upgrade --install grafana"
 }
 
@@ -60,7 +60,7 @@ teardown() {
 @test "a release stuck in pending-install is uninstalled before installing" {
   stub_when helm "status grafana" 0 "STATUS: pending-install"
   run bash "$ROOT/platform/monitoring/grafana/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   assert_called helm "uninstall grafana --namespace monitoring"
   refute_called helm "rollback"
   assert_called helm "upgrade --install grafana"
@@ -69,7 +69,7 @@ teardown() {
 @test "a release stuck in pending-upgrade is rolled back before upgrading" {
   stub_when helm "status traefik" 0 "STATUS: pending-upgrade"
   run bash "$ROOT/platform/ingress/traefik/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   assert_called helm "rollback traefik --namespace traefik"
   refute_called helm "uninstall"
   assert_called helm "upgrade --install traefik"
@@ -78,7 +78,7 @@ teardown() {
 @test "a deployed release is upgraded without being cleared" {
   stub_when helm "status prometheus" 0 "STATUS: deployed"
   run bash "$ROOT/platform/monitoring/metrics/prometheus/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   refute_called helm "uninstall"
   refute_called helm "rollback"
   assert_called helm "upgrade --install prometheus prometheus-community/kube-prometheus-stack"
@@ -96,7 +96,7 @@ teardown() {
 # Service never returns there.
 @test "traefik on kind binds the ingress node's host ports, not a LoadBalancer" {
   PROFILE=kind run bash "$ROOT/platform/ingress/traefik/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   assert_called helm "service.spec.type=ClusterIP"
   assert_called helm "ports.web.hostPort=80"
   assert_called helm "ports.websecure.hostPort=443"
@@ -106,7 +106,7 @@ teardown() {
 
 @test "traefik on k3d keeps the LoadBalancer from its values file" {
   PROFILE=k3d run bash "$ROOT/platform/ingress/traefik/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   assert_called helm "upgrade --install traefik"
   refute_called helm "hostPort"
   refute_called helm "service.spec.type"
@@ -307,7 +307,7 @@ EOF
   discovery_noise_stub helm
   discovery_noise_stub kubectl
   LABCTL_VERBOSE=1 run bash "$ROOT/platform/ingress/traefik/install.sh"
-  [ "$status" -eq 0 ]
+  assert_success
   [[ "$output" == *"memcache.go:287] couldn't get resource list for metrics.k8s.io/v1beta1"* ]] || false
   [[ "$output" == *"couldn't get resource list for monitoring.coreos.com/v1: the server could not find"* ]] || false
 }
@@ -337,7 +337,7 @@ EOF
 @test "the StatefulSet retry works with the discovery filter in place" {
   statefulset_retry_helm
   run bash -c 'set -euo pipefail; . "$1/platform/_lib/helm.sh"; helm_upgrade_install loki logging grafana-community/loki --namespace logging' _ "$ROOT"
-  [ "$status" -eq 0 ]
+  assert_success
   assert_called kubectl "delete statefulset loki --namespace logging --cascade=orphan"
   assert_call_count helm 2 "upgrade --install loki"
   [[ "$output" == *"upgrade done"* ]] || false
