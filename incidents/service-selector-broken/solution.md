@@ -5,8 +5,10 @@
 The {{.WorkloadName}} Service's selector was changed to
 `app.kubernetes.io/name: {{.WorkloadName}}-v2`: a rename that reached the
 Service and never reached the Deployment. It matches no pod, the endpoints
-object emptied out, and the ingress controller has no backend: 503 for every
-request, while pods, probes, and logs all stay green.
+object emptied out, and nothing that calls the Service has a backend: 503 for
+every request (from the ingress controller where the lab has one, from the API
+server's service proxy where it does not), while pods, probes, and logs all stay
+green.
 
 Nothing reports this. Kubernetes emits no event when a selector stops matching,
 because nothing is failing - the Service is doing exactly what it was told. The
@@ -16,7 +18,8 @@ look at.
 ## Diagnosis path
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' http://{{.WorkloadName}}.{{.IngressURLSuffix}}/health   # 503
+curl -s -o /dev/null -w '%{http_code}\n' http://{{.WorkloadName}}.{{.IngressURLSuffix}}/health   # 503, on a lab with an ingress
+kubectl get --raw /api/v1/namespaces/{{.WorkloadNamespace}}/services/{{.WorkloadName}}:<port>/proxy/health   # 503 without one
 kubectl get pods -n {{.WorkloadNamespace}}                       # Running, Ready - fine
 kubectl get endpoints {{.WorkloadName}} -n {{.WorkloadNamespace}}           # ENDPOINTS: <none>  ← the tell
 kubectl get svc {{.WorkloadName}} -n {{.WorkloadNamespace}} -o jsonpath='{.spec.selector}'

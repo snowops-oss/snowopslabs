@@ -1,9 +1,10 @@
 # Hints: service-selector-broken
 
 ## Hint 1
-The page named the Service, not a pod, and 503 from an ingress usually means
-it had nowhere to send the request. Pods look fine, so check the layer between
-ingress and pods. Is the Service actually fronting anything?
+The page named the Service, not a pod, and a 503 from whatever sits in front of
+the pods (an ingress, or the API server's service proxy) usually means it had
+nowhere to send the request. Pods look fine, so check the layer between the
+caller and the pods. Is the Service actually fronting anything?
 
 ## Hint 2
 `kubectl get endpoints {{.WorkloadName}} -n {{.WorkloadNamespace}}`: `<none>`. A Service with no

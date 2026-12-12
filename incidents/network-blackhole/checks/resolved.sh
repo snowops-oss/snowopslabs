@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Passes (exit 0) when the fault is resolved: nothing in the namespace is
-# black-holing ingress to the workload, and the workload answers through the
-# ingress again.
+# black-holing ingress to the workload, and the workload answers again: through
+# the ingress when the cluster has one, through the API server's service proxy
+# when it does not.
 #
 # An HTTP probe alone is not enough. The ingress controller holds a keep-alive
 # pool to the backend, and a NetworkPolicy only governs NEW connections - so the
@@ -13,6 +14,8 @@ set -euo pipefail
 
 NS="${TARGET_NAMESPACE:-go-api}"
 DEPLOY="${TARGET_WORKLOAD:-go-api}"
+# shellcheck source=incidents/_lib/probe.sh
+. "$(cd "$(dirname "$0")/../../_lib" && pwd)/probe.sh"
 # INGRESS_URL_SUFFIX keeps the ingress port when it is not 80.
 SUFFIX="${INGRESS_URL_SUFFIX:-${DOMAIN_SUFFIX:-${CLUSTER_NAME:-snowops}.localhost}}"
 
@@ -46,12 +49,27 @@ if [ -n "$DENYING" ]; then
   exit 1
 fi
 
-# curl prints 000 itself when it cannot connect, so a failure needs no fallback.
-CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://${DEPLOY}.${SUFFIX}/health" || true)"
+# The probe goes through the ingress when the cluster has a controller, so a
+# policy that admits everything but the ingress is still caught. Without one
+# the API server's service proxy asks the Service the same question.
+if ingress_present; then
+  WHERE="http://${DEPLOY}.${SUFFIX}/health"
+  VIA="the ingress"
+  # curl prints 000 itself when it cannot connect, so a failure needs no fallback.
+  CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$WHERE" || true)"
+  DETAIL=""
+  RETRY="The ingress controller may still be retrying failed connections - try again shortly."
+else
+  WHERE="the service proxy for $NS/$DEPLOY (/health)"
+  VIA="the API server's service proxy"
+  RETRY="New connections can take a few seconds to be admitted - try again shortly."
+  if DETAIL="$(service_proxy_get "$NS" "$DEPLOY" /health 2>&1 >/dev/null)"; then CODE=200; else CODE=000; fi
+fi
 if [ "$CODE" != "200" ]; then
-  echo "FAIL: no policy is blocking ingress, but http://${DEPLOY}.${SUFFIX}/health returned ${CODE}." >&2
-  echo "  The ingress controller may still be retrying failed connections - try again shortly." >&2
+  echo "FAIL: no policy is blocking ingress, but ${WHERE} returned ${CODE}." >&2
+  [ -z "$DETAIL" ] || echo "  $DETAIL" >&2
+  echo "  $RETRY" >&2
   exit 1
 fi
 
-echo "OK: nothing is blocking ingress to ${NS}/${DEPLOY}, and it answers 200 through the ingress."
+echo "OK: nothing is blocking ingress to ${NS}/${DEPLOY}, and it answers 200 through ${VIA}."

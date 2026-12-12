@@ -152,6 +152,25 @@ kubectl delete prometheusrule "labfault-$FAULT" labfault-silent -n "$MON_NS" --i
 expr: max(kube_pod_container_status_last_terminated_reason{namespace="${TARGET_NAMESPACE}"}) > 0
 ```
 
+### Running on a cluster with only the app
+
+A fault that needs nothing beyond its workload runs on a cluster that has no
+ingress controller and cannot pull the k6 image, such as a small laptop cluster
+or one with no network. Two helpers in `_lib` keep a script from assuming either:
+
+- `probe.sh`: `ingress_present` is true when the cluster has an IngressClass,
+  which a controller registers when it installs. A detection check probes
+  `/health` through the ingress when it is true, and with `service_proxy_get`
+  (the API server's service proxy) when it is not.
+- `load.sh`: `load_start` sends requests to a Service from the machine running
+  `labctl`, through the same proxy, and `load_stop` ends them. `oom-kill` uses
+  it when the k6 pod does not reach Running, and its `resolve.sh` stops it. The
+  loop also ends by itself after `FAULT_LOAD_SECONDS` (30 minutes).
+
+The API server's proxy does not pass through a workload's NetworkPolicies the
+way a pod's traffic does, so on such a cluster `network-blackhole` is graded on
+its policy alone.
+
 Directories under `incidents/` beginning with `_` are not faults - `_lib` holds
 these shared helpers.
 
@@ -269,8 +288,8 @@ hatch from every state a learner can leave behind, and scores the result out of
 |-------|----------|----------|-------|------|-------------|
 | `crashloop-bad-config` | workload | high | beginner | 15m | a config change sets the workload's `PORT` to a port that cannot exist and no old pod is left serving - every pod crash-loops with the error in its logs, and every request fails |
 | `bad-deploy-rollout` | workload | medium | beginner | 10m | the workload is "deployed" with a tag that was never pushed - rollout sticks in ImagePullBackOff |
-| `oom-kill` | resources | high | beginner | 10m | the workload's memory limit is cut just below what it needs under load, and k6 traffic is started - the pod idles fine and is OOMKilled once requests arrive |
-| `network-blackhole` | network | high | intermediate | 20m | a deny-all-ingress NetworkPolicy lands in the workload's namespace - the service goes dark through the ingress |
+| `oom-kill` | resources | high | beginner | 10m | the workload's memory limit is cut just below what it needs under load, and k6 traffic is started (or requests are sent through the API server when the k6 pod cannot run) - the pod idles fine and is OOMKilled once requests arrive |
+| `network-blackhole` | network | high | intermediate | 20m | a deny-all-ingress NetworkPolicy lands in the workload's namespace - the service goes dark for every caller, the ingress included |
 | `service-selector-broken` | config | medium | beginner | 10m | the workload's Service selector stops matching its pods - endpoints empty, pods perfectly healthy (sneaky) |
 | `stray-pod-behind-service` | network | high | advanced | 25m | a hand-run, Ready pod copies the Service labels but calls a dead upstream - endpoints have one extra address and a steady fraction of requests burn the SLO |
 | `noisy-neighbor` | resources | low | intermediate | 15m | a batch tenant lands on the workload's node with big CPU requests and no limits, and takes the machine |

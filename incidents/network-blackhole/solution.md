@@ -16,7 +16,7 @@ there is nothing to log.
 ## Diagnosis path
 
 ```bash
-curl -v http://{{.WorkloadName}}.{{.IngressURLSuffix}}/health            # times out / 5xx from traefik
+curl -v http://{{.WorkloadName}}.{{.IngressURLSuffix}}/health            # times out / 5xx at the ingress, on a lab that has one
 kubectl get pods -n {{.WorkloadNamespace}}                        # all Running, Ready
 kubectl get endpoints {{.WorkloadName}} -n {{.WorkloadNamespace}}            # endpoints populated - Service is fine
 kubectl port-forward -n {{.WorkloadNamespace}} deploy/{{.WorkloadName}} 8080:8080 &
@@ -31,9 +31,10 @@ kubectl describe networkpolicy default-deny-ingress -n {{.WorkloadNamespace}}   
 kubectl delete networkpolicy default-deny-ingress -n {{.WorkloadNamespace}}
 ```
 
-Giving the policy an ingress rule that admits the ingress controller is also a
-fix. Adding a second, permissive policy beside it is not: the traffic returns,
-but the deny-all stays behind for whoever removes that second policy next.
+Giving the policy an ingress rule that admits the callers (the ingress
+controller, where the lab has one) is also a fix. Adding a second, permissive
+policy beside it is not: the traffic returns, but the deny-all stays behind for
+whoever removes that second policy next.
 
 Recovery is immediate, no restart needed, because the policy only ever
 governed new connections and new connections are now allowed.
@@ -68,7 +69,8 @@ Two things follow for a real cluster:
 `kubectl port-forward` still works throughout, because it originates from the
 kubelet on the node rather than from a pod, which is exactly why it is the
 right probe for "is the pod itself healthy" and the wrong one for "can anything
-reach it".
+reach it". The API server's service proxy gets through the same way, so on a
+lab with no ingress the policy is all the detection check can read.
 
 ## Real-world parallel
 

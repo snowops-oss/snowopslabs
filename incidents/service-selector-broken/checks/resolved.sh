@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Passes (exit 0) when the fault is resolved: the Service selects the workload's
-# own pods again, and the workload answers through the ingress.
+# own pods again, and the workload answers: through the ingress when the cluster
+# has one, through the API server's service proxy when it does not.
 #
 # Both halves are needed, and the second alone is what this check used to be.
 # An HTTP probe cannot tell a repaired Service from a Service that is still
@@ -14,6 +15,8 @@ set -euo pipefail
 NS="${TARGET_NAMESPACE:-go-api}"
 SVC="${TARGET_WORKLOAD:-go-api}"
 DEPLOY="${TARGET_WORKLOAD:-go-api}"
+# shellcheck source=incidents/_lib/probe.sh
+. "$(cd "$(dirname "$0")/../../_lib" && pwd)/probe.sh"
 # INGRESS_URL_SUFFIX keeps the ingress port when it is not 80.
 SUFFIX="${INGRESS_URL_SUFFIX:-${DOMAIN_SUFFIX:-${CLUSTER_NAME:-snowops}.localhost}}"
 
@@ -49,12 +52,25 @@ if [ -n "$MISMATCH" ]; then
   exit 1
 fi
 
-# curl prints 000 itself when it cannot connect, so a failure needs no fallback.
-CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://${SVC}.${SUFFIX}/health" || true)"
+# The probe goes through the ingress when the cluster has a controller, so a
+# route that only the ingress can use is still graded. Without one the API
+# server's service proxy asks the Service the same question.
+if ingress_present; then
+  WHERE="http://${SVC}.${SUFFIX}/health"
+  VIA="the ingress"
+  # curl prints 000 itself when it cannot connect, so a failure needs no fallback.
+  CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$WHERE" || true)"
+  DETAIL=""
+else
+  WHERE="the service proxy for $NS/$SVC (/health)"
+  VIA="the API server's service proxy"
+  if DETAIL="$(service_proxy_get "$NS" "$SVC" /health 2>&1 >/dev/null)"; then CODE=200; else CODE=000; fi
+fi
 if [ "$CODE" != "200" ]; then
-  echo "FAIL: the selector matches, but http://${SVC}.${SUFFIX}/health returned ${CODE}." >&2
+  echo "FAIL: the selector matches, but ${WHERE} returned ${CODE}." >&2
+  [ -z "$DETAIL" ] || echo "  $DETAIL" >&2
   echo "  Endpoints can take a few seconds to repopulate - try again shortly." >&2
   exit 1
 fi
 
-echo "OK: $NS/$SVC selects the workload's own pods, and it answers 200 through the ingress."
+echo "OK: $NS/$SVC selects the workload's own pods, and it answers 200 through ${VIA}."

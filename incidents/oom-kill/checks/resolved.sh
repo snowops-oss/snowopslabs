@@ -41,9 +41,13 @@ fi
 
 reasons="$(kubectl -n "$NS" get pods -l "pod-template-hash=$HASH" \
   -o 'jsonpath={.items[*].status.containerStatuses[*].lastState.terminated.reason}' 2>/dev/null || true)"
-case "$reasons" in
-  *OOMKilled*)
-    echo "FAIL: a pod in the current ReplicaSet was last terminated with OOMKilled." >&2
+# A runtime that cannot attribute a kill to the kernel reports reason Error with
+# exit code 137 (SIGKILL), so the exit code is read as well.
+codes="$(kubectl -n "$NS" get pods -l "pod-template-hash=$HASH" \
+  -o 'jsonpath={.items[*].status.containerStatuses[*].lastState.terminated.exitCode}' 2>/dev/null || true)"
+case "$reasons $codes " in
+  *OOMKilled* | *" 137 "*)
+    echo "FAIL: a pod in the current ReplicaSet was last terminated by the kernel (OOMKilled, or exit code 137)." >&2
     echo "  Stuck? 'labctl incident hint' walks you in." >&2
     exit 1
     ;;
