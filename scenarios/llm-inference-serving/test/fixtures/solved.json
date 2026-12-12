@@ -21,7 +21,7 @@
   "http": {
     "prometheus/api/v1/query?query=count%28llamacpp%3Arequests_deferred%7Bnamespace%3D%22llm-serving%22%7D+and+on%28pod%29+%28kube_pod_status_phase%7Bnamespace%3D%22llm-serving%22%2Cphase%3D%22Running%22%7D+%3D%3D+1%29%29": {
       "status": 200,
-      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1796536585.684,\"1\"]}]}}"
+      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1797102531.598,\"3\"]}]}}"
     }
   },
   "results": {

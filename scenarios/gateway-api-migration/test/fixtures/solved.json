@@ -27,11 +27,11 @@
   "http": {
     "prometheus/api/v1/query?query=%28sum%28increase%28k6_http_reqs_total%7Bclient%3D%22shop-edge%22%2Cexpected_response%3D%22false%22%7D%5B1m%5D%29%29+or+vector%280%29%29+%2F+sum%28increase%28k6_http_reqs_total%7Bclient%3D%22shop-edge%22%7D%5B1m%5D%29%29+and+on%28%29+%28sum%28rate%28k6_http_reqs_total%7Bclient%3D%22shop-edge%22%2Cedge%3D%22gateway%22%7D%5B1m%5D%29%29+%3E+0%29": {
       "status": 200,
-      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1796479522.519,\"0\"]}]}}"
+      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1797102073.652,\"0\"]}]}}"
     },
     "prometheus/api/v1/query?query=sum%28rate%28k6_http_reqs_total%7Bclient%3D%22shop-edge%22%7D%5B2m%5D%29%29": {
       "status": 200,
-      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1796479510.433,\"1.170875\"]}]}}"
+      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1797102059.019,\"1.1187916666666666\"]}]}}"
     }
   },
   "results": {
