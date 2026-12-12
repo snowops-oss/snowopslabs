@@ -99,6 +99,89 @@ EOS
   [[ "$output" == *"get pods"* ]] || false
 }
 
+@test "assert_success passes when the last run succeeded" {
+  run kubectl get pods
+  assert_success
+}
+
+@test "assert_success fails with the status, output and recorded calls" {
+  stub_exit helm 3
+  stub_stdout helm "Error: the real reason"
+  run helm upgrade --install foo ./chart
+  run assert_success
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"expected status 0, got 3"* ]] || false
+  [[ "$output" == *"Error: the real reason"* ]] || false
+  [[ "$output" == *"upgrade --install foo ./chart"* ]] || false
+}
+
+# A failed test prints the last run's status and output from stub_teardown, so
+# a bare [ "$status" -eq 0 ] in any file that uses the harness explains itself.
+@test "a failed test shows the last run's status and output" {
+  cat >"$STUB_DIR/fails.bats" <<EOS
+load '$(project_root)/src/test/shell/helpers/stub'
+setup() { stub_setup; stub_command helm; }
+teardown() { stub_teardown; }
+@test "fails" {
+  stub_exit helm 4
+  stub_stdout helm "Error: the hidden reason"
+  run helm upgrade --install foo ./chart
+  [ "\$status" -eq 0 ]
+}
+@test "passes" {
+  run helm upgrade --install foo ./chart
+  [ "\$status" -eq 0 ]
+}
+EOS
+  run bats "$STUB_DIR/fails.bats"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"last run: status 4"* ]] || false
+  [[ "$output" == *"Error: the hidden reason"* ]] || false
+  [ "$(printf '%s\n' "$output" | grep -c 'last run:')" -eq 1 ]
+}
+
+# kubectl and helm read stdin for "-f -". A shim that exits without reading it
+# can close the pipe before the writer is done; under pipefail the writer's
+# SIGPIPE fails the script (#49). A writer larger than a pipe buffer always
+# hits it, a small one only when the shim wins the race.
+big_manifest() {
+  awk 'BEGIN { for (i = 0; i < 20000; i++) print "metadata: {name: padding}" }'
+}
+export -f big_manifest
+
+@test "a shim reads a manifest piped to it with -f -" {
+  run bash -c 'set -euo pipefail; big_manifest | kubectl apply -f -; echo applied'
+  assert_success
+  [[ "$output" == "applied" ]] || false
+}
+
+@test "a shim reads stdin for --filename=- and helm's --values -" {
+  run bash -c 'set -euo pipefail; big_manifest | kubectl apply --filename=-; big_manifest | helm upgrade --install foo ./chart --values -'
+  assert_success
+}
+
+@test "a stub_script shim gets the piped manifest even when its body ignores it" {
+  stub_script kubectl <<'EOF'
+exit 0
+EOF
+  run bash -c 'set -euo pipefail; big_manifest | kubectl apply -f -'
+  assert_success
+}
+
+@test "a stub_script body that reads stdin still sees the manifest" {
+  stub_script kubectl <<'EOF'
+cat >"$STUB_DIR/applied.yaml"
+EOF
+  printf 'kind: Namespace\n' | kubectl apply -f -
+  [ "$(cat "$STUB_DIR/applied.yaml")" = "kind: Namespace" ]
+}
+
+@test "a shim leaves stdin alone without -f -" {
+  run bash -c 'printf "still here\n" | { kubectl get pods -f manifest.yaml; cat; }'
+  assert_success
+  [[ "$output" == "still here" ]] || false
+}
+
 @test "reset_calls clears history for idempotency assertions" {
   kubectl apply -f a.yaml
   assert_call_count kubectl 1

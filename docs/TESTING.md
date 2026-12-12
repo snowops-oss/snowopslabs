@@ -171,6 +171,13 @@ macOS ships, does not stop a test when a `[[ ]]` that is not its last command
 fails, so without it the assertion never fails there.
 `bats_assertions.bats` fails for one that does not.
 
+Check a script's exit with `assert_success`: when it fails it prints the
+status, the output and the recorded calls. A failed test that used a bare
+`[ "$status" -eq 0 ]` still shows the last run's status and output, printed by
+`stub_teardown`. The stubs read stdin when called with `-f -` or
+`--values -`, as `kubectl` and `helm` do, so a script that pipes a manifest
+into one never fails with a SIGPIPE under `pipefail`.
+
 Content is graded code, so it is tested as code:
 
 - Every scenario check script runs against the lab as activated, solved, each
