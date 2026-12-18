@@ -164,19 +164,45 @@ const shutdownGrace = 10 * time.Second
 // accepting connections and waits up to shutdownGrace for requests in flight.
 // It returns nil after a clean shutdown.
 func (s *Server) Serve(ctx context.Context, addr string) error {
-	return s.serveUntil(ctx, s.httpServer(addr), func(h *http.Server) error { return h.ListenAndServe() })
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	return s.ServeListener(ctx, ln)
 }
 
 // ServeTLS is Serve over HTTPS.
 func (s *Server) ServeTLS(ctx context.Context, addr, certFile, keyFile string) error {
-	return s.serveUntil(ctx, s.httpServer(addr), func(h *http.Server) error { return h.ListenAndServeTLS(certFile, keyFile) })
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	return s.ServeTLSListener(ctx, ln, certFile, keyFile)
 }
 
-func (s *Server) serveUntil(ctx context.Context, h *http.Server, listen func(*http.Server) error) error {
-	errc := make(chan error, 1)
-	go func() { errc <- listen(h) }()
+// ServeListener serves on ln until ctx is cancelled, then shuts the server
+// down: it stops accepting connections and waits up to shutdownGrace for
+// requests in flight. It returns nil after a clean shutdown. The caller binds
+// ln, so the port is taken before the caller reports or acts on it.
+func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
+	h := s.httpServer(ln.Addr().String())
+	return s.serveUntil(ctx, h, func() error { return h.Serve(ln) })
+}
+
+// ServeTLSListener is ServeListener over HTTPS.
+func (s *Server) ServeTLSListener(ctx context.Context, ln net.Listener, certFile, keyFile string) error {
+	defer func() { _ = ln.Close() }()
+	h := s.httpServer(ln.Addr().String())
+	return s.serveUntil(ctx, h, func() error { return h.ServeTLS(ln, certFile, keyFile) })
+}
+
+func (s *Server) serveUntil(ctx context.Context, h *http.Server, listen func() error) error {
+	errC := make(chan error, 1)
+	go func() { errC <- listen() }()
 	select {
-	case err := <-errc:
+	case err := <-errC:
 		return err
 	case <-ctx.Done():
 	}
@@ -186,12 +212,11 @@ func (s *Server) serveUntil(ctx context.Context, h *http.Server, listen func(*ht
 	if err := h.Shutdown(sctx); err != nil {
 		return fmt.Errorf("stopping the web UI: %w", err)
 	}
-	if err := <-errc; err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := <-errC; err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
 }
-
 func (s *Server) httpServer(addr string) *http.Server {
 	// No WriteTimeout: it would cut off the long-lived WebSocket and SSE
 	// streams. The read and idle timeouts still limit slow and idle clients.
