@@ -159,3 +159,12 @@ func TestTrimComments(t *testing.T) {
 		})
 	}
 }
+
+func TestFullPath(t *testing.T) {
+	if got, want := FullPath("/lab/scenarios/demo", scenario.Snippet{Path: "manifests/pdb.yaml"}), filepath.Join("/lab/scenarios/demo", "manifests", "pdb.yaml"); got != want {
+		t.Errorf("FullPath() = %q, want %q", got, want)
+	}
+	if got := FullPath("/lab/scenarios/demo", scenario.Snippet{YAML: "kind: x"}); got != "" {
+		t.Errorf("FullPath() of an inline snippet = %q, want empty", got)
+	}
+}

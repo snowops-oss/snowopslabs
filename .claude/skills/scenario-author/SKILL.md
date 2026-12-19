@@ -78,6 +78,12 @@ it on teardown.
 **Undo your scripts.** A `script` component needs an `uninstallScript`, or its
 side effects outlive the scenario.
 
+**Name lab paths in full.** Text the learner reads names a lab file or script
+as `{{.ProjectRoot}}/scenarios/<scenario>/...`, which renders as a full `~`
+path, and labctl as `labctl`. A path like `scenarios/...` or `bin/labctl` only
+works from the root of a clone, and `make test` fails on it
+([Paths in learner text](../../../docs/reference/scenario-schema.md#paths-in-learner-text)).
+
 **Use `labctl traffic`, never a curl loop.** It runs k6 in-cluster and
 remote-writes the client-side metrics that dashboards compare against the app's
 own counters.
@@ -146,6 +152,8 @@ draft, whatever `validate` says.
 - [ ] No duplicated platform values; `platformValues:` used where applicable.
 - [ ] Every `script` component has an `uninstallScript`.
 - [ ] Checks assert the observable outcome, with `remediation` where useful.
+- [ ] Learner text names lab files and scripts through `{{.ProjectRoot}}`,
+      never by a path relative to a clone.
 - [ ] Added to the catalog in [docs/scenarios.md](../../../docs/scenarios.md).
 - [ ] New or changed schema fields documented in
       [the schema reference](../../../docs/reference/scenario-schema.md).

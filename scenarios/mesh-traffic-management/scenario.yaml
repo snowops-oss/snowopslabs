@@ -100,7 +100,7 @@ checks:
     operator: ">="
     value: "1500"
     pending: true
-    remediation: "Requests carrying 'x-canary: always' are not being delayed. Apply manifests/fault-injection.yaml from the snippets, and remember it replaces the VirtualService, so the header-matched route must sit above the weighted one."
+    remediation: "Requests carrying 'x-canary: always' are not being delayed. Apply the fault-injection snippet: labctl scenario render mesh-traffic-management manifests/fault-injection.yaml --app {{.WorkloadName}} | kubectl apply -f -, and remember it replaces the VirtualService, so the header-matched route must sit above the weighted one."
 
   - name: mtls-rejects-plaintext
     type: script

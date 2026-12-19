@@ -8,18 +8,18 @@ scenarios.
 
 ## Background
 
-The lab uses a Helm-based deploy strategy. `labctl app deploy` calls
-`src/engine/deploy/helm.sh`, which runs `helm upgrade --install` in the app's
-namespace. The app's container image is built locally via Docker buildx
-and loaded directly into the cluster.
+The lab uses a Helm-based deploy strategy. `labctl app deploy` runs
+`helm upgrade --install` in the app's namespace, so `helm list -n go-api`
+shows the release afterwards. The app's container image is built locally via
+Docker buildx and loaded directly into the cluster.
 
 ## Objective
 
 Build and deploy go-api, then confirm it is reachable through the ingress.
 
 ```bash
-bin/labctl app build go-api
-bin/labctl app deploy go-api
+labctl app build go-api
+labctl app deploy go-api
 curl http://go-api.{{.IngressURLSuffix}}/health
 ```
 

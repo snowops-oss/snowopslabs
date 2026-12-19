@@ -498,7 +498,7 @@ URLs, commands, namespaces, snippets and manifests are Go templates.
 | `{{.DomainSuffix}}` | `snowops.localhost` | Ingress domain suffix from the active runtime. Use it for **hostnames** (an Ingress `host:`), never in a URL. |
 | `{{.IngressURLSuffix}}` | `snowops.localhost` or `snowops.localhost:8080` | The domain suffix plus the ingress port when it is not 80 (the runtime falls back when 80 is busy). Build every **URL** from it: `http://grafana.{{.IngressURLSuffix}}`. `labctl validate` rejects a URL built from `{{.DomainSuffix}}`. |
 | `{{.MonitoringNamespace}}` | `monitoring` | Where the monitoring stack lives |
-| `{{.ProjectRoot}}` | `/home/me/snowopslabs` | Absolute path to the learner's clone for execution. Learner-facing commands shorten it to a clone-relative path at the clone root, or a `~` path elsewhere. |
+| `{{.ProjectRoot}}` | `/home/me/snowopslabs` | Absolute path to the lab's content, for running a lab script. Learner-facing text shows it as a `~` path (absolute outside your home), never relative to a working directory, so a command runs from any terminal. |
 | `{{.StateDir}}` | `/home/me/.snowops/state/snowops` | The lab state directory, for files that belong to the running lab rather than the clone (e.g. backup archives). Scripts get it as `LAB_STATE_DIR`; learner-facing text shortens home paths to `~`. |
 | `{{.LokiRetentionPeriod}}` | `72h` | Loki's configured retention |
 | `{{.IngressClass}}` | `traefik` | Ingress class for scenario Ingress manifests |
@@ -618,7 +618,7 @@ already filled in for the activation's app:
 explore:
   commands:
     - label: "Build the new version"
-      command: "bash scenarios/env-promotion/scripts/build-image.sh v1.1.0 --app {{.WorkloadName}} --namespace {{.WorkloadNamespace}}"
+      command: "bash {{.ProjectRoot}}/scenarios/env-promotion/scripts/build-image.sh v1.1.0 --app {{.WorkloadName}} --namespace {{.WorkloadNamespace}}"
 ```
 
 `labctl validate` fails an explore command, check remediation, tip or snippet
@@ -736,7 +736,7 @@ snippets:
   - label: "Wiring the app to the collector"
     path: scripts/enable-tracing.sh
     exercise: true
-    apply: "bash scenarios/observability-sre/scripts/enable-tracing.sh --app {{.WorkloadName}} --namespace {{.WorkloadNamespace}}"
+    apply: "bash {{.ProjectRoot}}/scenarios/observability-sre/scripts/enable-tracing.sh --app {{.WorkloadName}} --namespace {{.WorkloadNamespace}}"
 ```
 
 - A reference needs a `label` and an `http(s)` `url`; `note` is optional.
@@ -753,6 +753,28 @@ snippets:
   The body is trimmed for reading: the file's leading comment banner and every
   block of two or more comment lines are dropped, while single-line comments,
   comments after code, heredoc bodies and YAML block scalars stay.
+
+### Paths in learner text
+
+Text a learner reads (descriptions, objectives, remediation, explore commands
+and tips, snippet text, reference notes, hints, solutions and path intros) must
+work from any directory. The learner's terminal is rarely at the root of the
+clone. The UI and the CLI show every `{{.ProjectRoot}}` path in full, as a `~`
+path, and the UI shows each snippet file's full path beside its title.
+
+| The learner needs | Write |
+|---|---|
+| A lab file they read or apply as it is | `kubectl apply -f {{.ProjectRoot}}/scenarios/<name>/manifests/pdb.yaml` |
+| A lab script they run | `bash {{.ProjectRoot}}/scenarios/<name>/scripts/backup.sh` |
+| A manifest with template variables | `labctl scenario render <name> manifests/pdb.yaml \| kubectl apply -f -` |
+| labctl | `labctl`, never `bin/labctl` |
+| A page of these docs | its URL on GitHub, never `docs/...` |
+
+Never write a path relative to the root of a clone (`scenarios/...`,
+`incidents/...`, `apps/...`, `platform/...`, `runtimes/...`, `src/...`,
+`docs/...`): it only works for someone whose terminal sits at the clone root.
+`TestShippedLearnerTextNamesNoClonePath` in `src/internal/catalog` fails the
+build when shipped content does.
 
 ## `verified`
 

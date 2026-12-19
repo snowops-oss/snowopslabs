@@ -105,7 +105,7 @@ checks:
     script: checks/check-availability.sh
     timeoutSeconds: 90
     pending: true
-    remediation: "The grade is the measured success rate across the upgrade window, so it needs load flowing while you roll: labctl traffic start --app {{.WorkloadName}} --profile steady --rps 20. If it reports a low number rather than no data, the usual cause is draining while the PDB still allowed the last healthy replica to go - apply the PDB BEFORE the first drain. If Prometheus itself lost its volume to the roll, run scripts/reclaim-stranded-pvcs.sh first."
+    remediation: "The grade is the measured success rate across the upgrade window, so it needs load flowing while you roll: labctl traffic start --app {{.WorkloadName}} --profile steady --rps 20. If it reports a low number rather than no data, the usual cause is draining while the PDB still allowed the last healthy replica to go - apply the PDB BEFORE the first drain. If Prometheus itself lost its volume to the roll, run bash {{.ProjectRoot}}/scenarios/cluster-upgrade-drill/scripts/reclaim-stranded-pvcs.sh first."
 
 snippets:
   - label: "PodDisruptionBudget that keeps {{.WorkloadName}} up across the node roll"
@@ -153,7 +153,7 @@ explore:
     - "roll-node.sh refuses to touch a node you have not cordoned and drained yourself. Draining is the transferable skill; the delete-and-recreate is only how k3d stands in for a cloud provider."
     - "Draining a node evicts the k6 traffic generator too, and its Job does not restart itself. Check 'labctl traffic status' after each roll and restart it if it Failed, then let it run a couple of minutes before grading, because the availability check averages over a 10m window."
     - "A drain can also block on someone else's PodDisruptionBudget. Single-replica platform components (istiod, for one) have PDBs that forbid the last pod being evicted, and the drain retries 'Cannot evict pod as it would violate the pod's disruption budget' forever. That is the drain working correctly, and it is the most common reason a real node roll stalls. Find the culprit with 'kubectl get pdb -A -o wide' and look for ALLOWED DISRUPTIONS 0, then either scale that component up ('kubectl -n <ns> scale deploy/<name> --replicas=2') or accept the disruption and delete its pod so it reschedules elsewhere."
-    - "If Prometheus, Loki or Alertmanager come back Pending after a roll, their local-path volumes died with the node. Run scripts/reclaim-stranded-pvcs.sh (DRY_RUN=true first) to release the dead claims so their StatefulSets rebind. Grading needs Prometheus, so do this before you verify."
+    - "If Prometheus, Loki or Alertmanager come back Pending after a roll, their local-path volumes died with the node. Run bash {{.ProjectRoot}}/scenarios/cluster-upgrade-drill/scripts/reclaim-stranded-pvcs.sh (DRY_RUN=true first) to release the dead claims so their StatefulSets rebind. Grading needs Prometheus, so do this before you verify."
     - "Tear down with 'labctl scenario down cluster-upgrade-drill' - removes the PDB and scales {{.WorkloadName}} back down. {{.WorkloadName}} itself stays running."
 
 references:

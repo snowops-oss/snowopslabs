@@ -182,3 +182,12 @@ func verbatimLines(lines []string, shell bool) []bool {
 }
 
 func indent(line string) int { return len(line) - len(strings.TrimLeft(line, " \t")) }
+
+// FullPath is where a snippet's file is on disk, inside dir, or "" for an
+// inline snippet.
+func FullPath(dir string, sn scenario.Snippet) string {
+	if sn.Path == "" {
+		return ""
+	}
+	return filepath.Join(dir, filepath.FromSlash(sn.Path))
+}

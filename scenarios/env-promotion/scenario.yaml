@@ -168,8 +168,8 @@ explore:
   commands:
     - label: "1. Baseline check - all three envs serve the SAME version (v1.0.0)"
       command: "for e in dev staging prod; do echo -n \"$e: \"; curl -s http://{{.WorkloadName}}-$e.{{.IngressURLSuffix}}/version; echo; done"
-    - label: "2. Make a code change you can SEE: make a visible change in the workload's source under apps/{{.WorkloadName}}/ (go-api exposes `releaseNote` in main.go)"
-      command: "grep -rn 'releaseNote' apps/{{.WorkloadName}}/ 2>/dev/null || echo 'this workload has no releaseNote - change any user-visible string, then rebuild'"
+    - label: "2. Make a code change you can SEE: make a visible change in the workload's source under {{.ProjectRoot}}/apps/{{.WorkloadName}}/, which step 3 builds from (go-api exposes `releaseNote` in main.go)"
+      command: "grep -rn 'releaseNote' {{.ProjectRoot}}/apps/{{.WorkloadName}}/ 2>/dev/null || echo 'this workload has no releaseNote - change any user-visible string, then rebuild'"
     - label: "3. Build the new version and load it into the cluster (this is 'docker build + push')"
       command: "bash {{.ProjectRoot}}/scenarios/env-promotion/scripts/build-image.sh v1.1.0 --app {{.WorkloadName}} --namespace {{.WorkloadNamespace}}"
     - label: "4. Deploy to DEV ONLY - a real rollout (new ReplicaSet), then record the declared tag"

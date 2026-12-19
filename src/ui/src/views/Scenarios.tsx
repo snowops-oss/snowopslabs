@@ -22,14 +22,6 @@ interface ScenariosProps {
   requestConfirm: (req: ConfirmRequest) => void
 }
 
-/** A snippet/component path is stored relative to the scenario's own directory
- *  (e.g. "manifests/scaledobject.yaml"). Show it from the repo root instead -
- *  "scenarios/<name>/manifests/scaledobject.yaml" - so a learner can find the
- *  file directly. Paths already rooted at "scenarios/" are left untouched. */
-function repoPath(scenarioName: string, path: string): string {
-  return path.startsWith('scenarios/') ? path : `scenarios/${scenarioName}/${path}`
-}
-
 /** Components in install order regardless of format: v1 scenarios declare a flat
  *  `components` list; v2 scenarios group them under ordered `stages`. Mirrors the
  *  server's AllComponents() so the "This will install" preview and the detail
@@ -480,7 +472,7 @@ function ScenarioDetailTabs({ detail, verifyResult, onCopy, notify }: {
                         <td>{c.name}</td>
                         <td><Badge variant="category">{c.type}</Badge></td>
                         <td className="td-muted">{c.namespace || 'default'}</td>
-                        <td className="td-muted">{c.chart || (c.path ? repoPath(detail.name, c.path) : c.script) || ''}</td>
+                        <td className="td-muted">{c.chart || c.path || c.script || ''}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -496,7 +488,6 @@ function ScenarioDetailTabs({ detail, verifyResult, onCopy, notify }: {
                 snippets={snippets}
                 notify={notify}
                 workload={bound}
-                sourcePath={path => repoPath(detail.name, path)}
               />
             </div>
           )}

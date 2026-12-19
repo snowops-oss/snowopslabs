@@ -3,6 +3,7 @@
 package display
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -45,5 +46,21 @@ func TestText(t *testing.T) {
 	}
 	if got := Text("relative/path", "relative/root", state, root); got != "relative/path" {
 		t.Errorf("Text() with a relative root = %q, want unchanged text", got)
+	}
+}
+
+func TestContent(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, "snowopslabs")
+	state := filepath.Join(home, ".snowops", "state", "lab")
+	t.Setenv("HOME", home)
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root) // at the clone root Text would go relative; Content must not
+	input := "bash " + filepath.Join(root, "scenarios", "demo", "restore.sh") + " && ls " + filepath.Join(state, "backups")
+	want := "bash ~/snowopslabs/scenarios/demo/restore.sh && ls ~/.snowops/state/lab/backups"
+	if got := Content(input, root, state); got != want {
+		t.Errorf("Content() = %q, want %q", got, want)
 	}
 }

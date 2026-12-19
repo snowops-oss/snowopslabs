@@ -156,6 +156,8 @@ with any premature-green check, and a challenge whose zero-work submit passes.
       *before* doing the module, not just after.
 - [ ] No check is green from the platform alone.
 - [ ] Every intro explains why the module exists, not just what to type.
+- [ ] Intros call `labctl` by name and name no path inside a clone
+      (`bin/labctl`, `src/...`): the learner may have no clone.
 - [ ] A zero-work `challenge submit` scores ~0.
 - [ ] Modules leave the lab in the state the next module assumes.
 - [ ] `parTime` came from a real timed run - record the figure.

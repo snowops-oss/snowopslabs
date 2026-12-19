@@ -20,6 +20,20 @@ describe('SnippetList', () => {
     expect(screen.getByText('--app')).toBeInTheDocument()
   })
 
+  it('names a snippet file by its full lab path, and by its own path when the server sends none', () => {
+    render(
+      <SnippetList
+        notify={vi.fn()}
+        snippets={[
+          { label: 'pdb', path: 'manifests/pdb.yaml', fullPath: '~/snowopslabs/scenarios/drain/manifests/pdb.yaml', yaml: 'kind: PodDisruptionBudget' },
+          { label: 'tool', path: 'scripts/tool.sh', yaml: 'echo hi' },
+        ]}
+      />,
+    )
+    expect(screen.getByText('~/snowopslabs/scenarios/drain/manifests/pdb.yaml')).toBeInTheDocument()
+    expect(screen.getByText('scripts/tool.sh')).toBeInTheDocument()
+  })
+
   it('marks an exercise and copies its ready-to-run command', async () => {
     const user = userEvent.setup()
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()

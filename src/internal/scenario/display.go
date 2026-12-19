@@ -25,7 +25,7 @@ func (e *Engine) ResolvedForDisplay(s *Scenario, params map[string]string, bound
 	maps.Copy(overlay, e.resolvedParams)
 	maps.Copy(overlay, params)
 	resolve := func(in string) string {
-		return display.Text(tmpl.Expand(in, ctx, overlay), e.ProjectRoot, e.StateRoot, e.ProjectRoot)
+		return display.Content(tmpl.Expand(in, ctx, overlay), e.ProjectRoot, e.StateRoot)
 	}
 	each := func(in []string) []string {
 		if in == nil {
@@ -109,6 +109,7 @@ func (e *Engine) ResolvedForDisplay(s *Scenario, params map[string]string, bound
 			// Include the file's content, since the UI cannot read the scenario
 			// directory. An unreadable file is shown without a body.
 			snips[i], _ = snippet.Resolve(s.Dir, sn, resolve)
+			snips[i].FullPath = resolve(snippet.FullPath(s.Dir, sn))
 		}
 		c.Snippets = snips
 	}

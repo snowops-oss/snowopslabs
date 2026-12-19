@@ -33,6 +33,13 @@ func Path(path, projectRoot, currentDir string) string {
 	return path
 }
 
+// Content shortens the lab and state paths in scenario and incident text to
+// full ~ paths. It never makes them relative to a working directory, because
+// the learner may copy the text into a terminal anywhere.
+func Content(text, projectRoot, stateDir string) string {
+	return Text(text, projectRoot, stateDir, "")
+}
+
 // Text shortens absolute clone and home paths embedded in learner-facing text.
 func Text(text, projectRoot, stateDir, currentDir string) string {
 	for _, root := range []string{projectRoot, stateDir} {

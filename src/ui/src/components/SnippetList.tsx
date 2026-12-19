@@ -11,11 +11,9 @@ interface SnippetListProps {
   notify: NotifyFn
   /** The app the bodies were rendered for. */
   workload?: WorkloadBinding
-  /** Maps a snippet's path to the path shown beside its title. */
-  sourcePath?: (path: string) => string
 }
 
-export function SnippetList({ snippets, notify, workload, sourcePath = p => p }: SnippetListProps) {
+export function SnippetList({ snippets, notify, workload }: SnippetListProps) {
   const hasScripts = snippets.some(sn => sn.path?.endsWith('.sh'))
 
   async function copy(text: string, what: string) {
@@ -48,7 +46,7 @@ export function SnippetList({ snippets, notify, workload, sourcePath = p => p }:
                 {sn.exercise && <> <Badge variant="pending">You apply this</Badge></>}
               </>
             }
-            aside={sn.path ? sourcePath(sn.path) : undefined}
+            aside={sn.fullPath ?? sn.path}
             defaultOpen={i === 0}
           >
             {sn.description && <div className="snippet-desc">{sn.description}</div>}

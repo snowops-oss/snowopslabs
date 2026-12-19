@@ -548,3 +548,24 @@ checks:
 		}
 	})
 }
+
+// A step that names a lab file prints its full path, so it runs from any
+// terminal, even when labctl itself was run from the clone root.
+func TestScenario_RemediationNamesLabFilesInFull(t *testing.T) {
+	l := newTerminal(t)
+	writeDrill(t, l)
+	drill, err := os.ReadFile(filepath.Join(l.Root, "scenarios", "drill", "scenario.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Write(t, "scenarios/drill/scenario.yaml", strings.Replace(string(drill), "remediation: remove the BROKEN marker",
+		"remediation: kubectl apply -f {{.ProjectRoot}}/scenarios/drill/manifests/pdb.yaml", 1))
+	t.Chdir(l.Root)
+
+	l.mustRun("scenario", "up", "drill")
+	verify := l.run("scenario", "verify", "drill")
+	out := verify.stdout + verify.stderr
+	if want := "kubectl apply -f " + filepath.Join(l.Root, "scenarios", "drill", "manifests", "pdb.yaml"); !strings.Contains(out, want) {
+		t.Errorf("verify's next step does not name the file in full %q:\n%s", want, out)
+	}
+}

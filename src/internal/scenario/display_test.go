@@ -97,26 +97,43 @@ func TestResolvedForDisplayRendersSnippetFilesForTheBinding(t *testing.T) {
 	}
 }
 
+// The UI shows this text to a learner whose terminal may be anywhere, with or
+// without a clone, so no path in it is relative to a working directory.
 func TestResolvedForDisplayShortensLearnerPaths(t *testing.T) {
 	home := t.TempDir()
-	root := filepath.Join(home, "snowops")
+	root := filepath.Join(home, "snowopslabs")
 	t.Setenv("HOME", home)
+	t.Chdir(t.TempDir())
 	e := NewEngine(root, "k3d.local", "k3d")
 	e.StateRoot = filepath.Join(home, ".snowops", "state", "snowops")
 	s := &Scenario{
 		Name:   "demo",
+		Dir:    filepath.Join(root, "scenarios", "demo"),
 		Checks: []checks.Check{{Remediation: "bash {{.ProjectRoot}}/scenarios/demo/restore.sh"}},
 		Explore: Explore{
-			Commands: []ExploreCommand{{Command: "jq . {{.StateDir}}/backups/latest.json"}},
+			Commands: []ExploreCommand{
+				{Command: "jq . {{.StateDir}}/backups/latest.json"},
+				{Command: "kubectl apply -f {{.ProjectRoot}}/scenarios/demo/manifests/pdb.yaml"},
+			},
+		},
+		Snippets: []Snippet{
+			{Label: "pdb", Path: "manifests/pdb.yaml"},
+			{Label: "inline", YAML: "kind: ConfigMap"},
 		},
 	}
 
 	got := e.ResolvedForDisplay(s, nil, workload.Default("go-api"))
-	if got.Checks[0].Remediation != "bash scenarios/demo/restore.sh" {
-		t.Errorf("remediation = %q", got.Checks[0].Remediation)
+	tests := []struct{ name, got, want string }{
+		{"lab script", got.Checks[0].Remediation, "bash ~/snowopslabs/scenarios/demo/restore.sh"},
+		{"state file", got.Explore.Commands[0].Command, "jq . ~/.snowops/state/snowops/backups/latest.json"},
+		{"lab manifest", got.Explore.Commands[1].Command, "kubectl apply -f ~/snowopslabs/scenarios/demo/manifests/pdb.yaml"},
+		{"snippet file", got.Snippets[0].FullPath, "~/snowopslabs/scenarios/demo/manifests/pdb.yaml"},
+		{"inline snippet", got.Snippets[1].FullPath, ""},
 	}
-	if got.Explore.Commands[0].Command != "jq . ~/.snowops/state/snowops/backups/latest.json" {
-		t.Errorf("explore command = %q", got.Explore.Commands[0].Command)
+	for _, tt := range tests {
+		if tt.got != tt.want {
+			t.Errorf("%s = %q, want %q", tt.name, tt.got, tt.want)
+		}
 	}
 }
 

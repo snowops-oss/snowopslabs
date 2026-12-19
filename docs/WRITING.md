@@ -91,6 +91,11 @@ on the website.
 - Hints go from a nudge to near the answer, and never paste the fix.
 - `remediation`: the command or the next thing to look at, not "check your
   configuration".
+- Name a lab file or script in full, `{{.ProjectRoot}}/scenarios/<name>/...`,
+  and labctl as `labctl`. A path such as `scenarios/...` or `bin/labctl` only
+  works from the root of a clone, and the learner's terminal may be anywhere.
+  [Paths in learner text](reference/scenario-schema.md#paths-in-learner-text)
+  has the full rule.
 
 ## Error messages
 

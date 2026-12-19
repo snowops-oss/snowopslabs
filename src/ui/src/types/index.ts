@@ -543,6 +543,8 @@ export interface ContentSnippet {
   exercise?: boolean
   /** Ready-to-run command for an exercise, when it has one. */
   applyCommand?: string
+  /** The file's full path in the lab, as the server displays it. */
+  fullPath?: string
 }
 
 /** One fault from the incident catalog (GET /api/v2/incidents → faults[]). */

@@ -17,9 +17,9 @@ can deactivate and re-activate safely.
 Activate the scenario and verify Prometheus is reachable.
 
 ```bash
-bin/labctl scenario up observability-sre
+labctl scenario up observability-sre
 # Wait for pods to become ready (~2 minutes on first install)
-bin/labctl scenario verify observability-sre --watch --timeout 5m
+labctl scenario verify observability-sre --watch --timeout 5m
 ```
 
 **Completion check:** the scenario's own alerting rules are installed

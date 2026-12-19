@@ -20,7 +20,7 @@ completely dark. Nothing in the app is wrong, and nothing will tell you so.
 Inject the fault, diagnose it yourself, fix it, and confirm resolution.
 
 ```bash
-bin/labctl incident inject service-selector-broken
+labctl incident inject service-selector-broken
 curl http://go-api.{{.IngressURLSuffix}}/health          # see what users see
 ```
 
@@ -35,6 +35,6 @@ When you have a theory, fix it by hand, with `kubectl`, not with labctl.
 history was resolved **by hand**. `labctl incident resolve` is the escape hatch
 and does not count: it undoes the fault for you, which is not the exercise.
 
-**Note:** `bin/labctl incident hint` walks you in one rung at a time if you get
-stuck, and `bin/labctl incident solution` is there when you would rather read
+**Note:** `labctl incident hint` walks you in one rung at a time if you get
+stuck, and `labctl incident solution` is there when you would rather read
 the answer than find it - you can always inject it again and do it properly.

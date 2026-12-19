@@ -154,7 +154,7 @@ checks:
 references:
   - label: "KEDA - ScaledObject specification"
     url: "https://keda.sh/docs/latest/reference/scaledobject-spec/"
-    note: "Every field in manifests/scaledobject.yaml (min/maxReplicaCount, cooldownPeriod, triggers) is documented here."
+    note: "Every field in the ScaledObject snippet (min/maxReplicaCount, cooldownPeriod, triggers) is documented here."
   - label: "KEDA - Prometheus scaler"
     url: "https://keda.sh/docs/latest/scalers/prometheus/"
     note: "How the RPS trigger queries Prometheus and computes desired replicas."

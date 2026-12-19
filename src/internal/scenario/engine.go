@@ -1435,7 +1435,7 @@ func (e *Engine) printExploreHints(s *Scenario) {
 	if len(s.Explore.URLs) > 0 {
 		fmt.Fprintln(e.output(), "\nURLs:")
 		for _, u := range s.Explore.URLs {
-			resolved := display.Text(e.resolveTemplate(u.URL), e.ProjectRoot, e.StateRoot, currentDir())
+			resolved := display.Content(e.resolveTemplate(u.URL), e.ProjectRoot, e.StateRoot)
 			fmt.Fprintf(e.output(), "  %-30s %s\n", e.resolveTemplate(u.Label)+":", resolved)
 		}
 	}
@@ -1443,7 +1443,7 @@ func (e *Engine) printExploreHints(s *Scenario) {
 	if len(s.Explore.Commands) > 0 {
 		fmt.Fprintln(e.output(), "\nCommands to try:")
 		for _, c := range s.Explore.Commands {
-			resolved := display.Text(e.resolveTemplate(c.Command), e.ProjectRoot, e.StateRoot, currentDir())
+			resolved := display.Content(e.resolveTemplate(c.Command), e.ProjectRoot, e.StateRoot)
 			fmt.Fprintf(e.output(), "  %s:\n    %s\n", e.resolveTemplate(c.Label), resolved)
 		}
 	}
@@ -1451,22 +1451,12 @@ func (e *Engine) printExploreHints(s *Scenario) {
 	if len(s.Explore.Tips) > 0 {
 		fmt.Fprintln(e.output(), "\nTips:")
 		for _, t := range s.Explore.Tips {
-			fmt.Fprintf(e.output(), "  - %s\n", display.Text(e.resolveTemplate(t), e.ProjectRoot, e.StateRoot, currentDir()))
+			fmt.Fprintf(e.output(), "  - %s\n", display.Content(e.resolveTemplate(t), e.ProjectRoot, e.StateRoot))
 		}
 	}
 
 	fmt.Fprintln(e.output())
 }
-
-func currentDir() string {
-	dir, err := scenarioGetwd()
-	if err != nil {
-		return ""
-	}
-	return dir
-}
-
-var scenarioGetwd = os.Getwd
 
 func indentJSON(s, prefix string) string {
 	var result strings.Builder

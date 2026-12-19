@@ -3,8 +3,11 @@
 package scenario
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestValidateReferences(t *testing.T) {
@@ -76,5 +79,28 @@ func TestValidate_IncludesReferenceAndSnippetProblems(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q missing %q", err.Error(), want)
 		}
+	}
+}
+
+// FullPath is filled for display: content cannot set it, and the API sends it.
+func TestSnippetFullPathIsDisplayOnly(t *testing.T) {
+	var sn Snippet
+	if err := yaml.Unmarshal([]byte("label: pdb\npath: manifests/pdb.yaml\nfullPath: /etc/passwd\n"), &sn); err != nil {
+		t.Fatal(err)
+	}
+	if sn.FullPath != "" {
+		t.Errorf("FullPath read from content: %q", sn.FullPath)
+	}
+	sn.FullPath = "~/snowopslabs/scenarios/demo/manifests/pdb.yaml"
+	out, err := json.Marshal(sn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"fullPath":"~/snowopslabs/scenarios/demo/manifests/pdb.yaml"`) {
+		t.Errorf("JSON %s does not carry fullPath", out)
+	}
+	sn.FullPath = ""
+	if out, _ := json.Marshal(sn); strings.Contains(string(out), "fullPath") {
+		t.Errorf("JSON %s carries an empty fullPath", out)
 	}
 }

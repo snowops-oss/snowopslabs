@@ -416,6 +416,7 @@ func (e *Engine) resolvedFor(f *Fault, bound workload.Workload) *Fault {
 			// Include the file's content, since the UI cannot read the fault
 			// directory. An unreadable file is shown without a body.
 			snips[i], _ = snippet.Resolve(f.Dir, sn, resolveTemplate)
+			snips[i].FullPath = display.Content(snippet.FullPath(f.Dir, sn), e.ProjectRoot, e.StateRoot)
 		}
 		c.Snippets = snips
 	}
@@ -935,8 +936,7 @@ func (e *Engine) resolveCheck(c checks.Check) checks.Check {
 // such as references and snippets, like the scenario engine's method of the
 // same name.
 func (e *Engine) ResolveTemplate(input string) string {
-	current, _ := os.Getwd() // display only: no directory just means no clone-relative form
-	return display.Text(e.resolveTemplate(input), e.ProjectRoot, e.StateRoot, current)
+	return display.Content(e.resolveTemplate(input), e.ProjectRoot, e.StateRoot)
 }
 
 func (e *Engine) resolveTemplate(input string) string {

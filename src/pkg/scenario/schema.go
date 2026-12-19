@@ -182,6 +182,9 @@ type Snippet struct {
 	// ApplyCommand is filled for display only: a ready-to-run command for an
 	// exercise, with the manifest inlined when Apply is empty.
 	ApplyCommand string `yaml:"-" json:"applyCommand,omitempty"`
+	// FullPath is filled for display only: where Path is in the lab, as a full
+	// path the learner can open from any directory. Empty for inline snippets.
+	FullPath string `yaml:"-" json:"fullPath,omitempty"`
 }
 
 // Parameter is a value the learner can set when activating a scenario.

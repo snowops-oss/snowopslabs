@@ -78,6 +78,11 @@ teaches learners to distrust the grader.
 Hints go from gentle nudge to near-answer. The last hint may name the resource;
 the solution names the command.
 
+Hints, the solution and snippet text never name a path relative to a clone
+(`incidents/...`, `apps/...`, `bin/labctl`). Name a lab file in full, as
+`{{.ProjectRoot}}/incidents/<fault>/...`
+([Paths in learner text](../../../docs/reference/scenario-schema.md#paths-in-learner-text)).
+
 ## Paging drills
 
 A fault with `expectAlert` must ship `alerts/rule.yaml`: a PrometheusRule
@@ -146,6 +151,8 @@ longer be scored honestly.
       `make test-cluster ITEM=incident/<name>` passes on a lab.
 - [ ] Scripts are POSIX and pass `make lint-shell`.
 - [ ] `alerts/rule.yaml` present if `expectAlert` is set.
+- [ ] No learner text names a path relative to a clone; lab files are named
+      through `{{.ProjectRoot}}`.
 - [ ] Listed in the fault table in [incidents/README.md](../../../incidents/README.md).
 - [ ] `incident-review` scores it 4.8 or better.
 - [ ] `make docs-check` passes.
