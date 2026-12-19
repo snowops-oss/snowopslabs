@@ -1,5 +1,5 @@
 name: configmap-mount-shadows-dir
-verified: true
+verified: false
 displayName: "Config mount: a new settings file hides the app's directory"
 description: "A teammate added a settings file for {{.WorkloadName}} as a ConfigMap and rolled out the change. The rollout never finished: the new pod will not run and keeps being restarted, while the old pod keeps serving. Users see no errors, but the change is not live and the pod alert is firing. The container's own events say what it cannot find."
 category: config

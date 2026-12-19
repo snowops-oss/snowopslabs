@@ -1,5 +1,5 @@
 name: envoy-upstream-reset
-verified: true
+verified: false
 displayName: "Mesh 502: the sidecar and the app disagree on the protocol"
 description: "Calls to {{.WorkloadName}}-canary from the meshed load client now fail with 502 and a body that starts 'upstream connect error or disconnect/reset before headers'. Every pod is Running and Ready, nothing restarted, and the app's own logs show no errors, only a few odd requests it rejected. The app answers when you call it without the mesh."
 category: network

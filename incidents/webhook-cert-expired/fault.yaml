@@ -1,4 +1,5 @@
 name: webhook-cert-expired
+verified: true
 displayName: "Admission webhook with an expired certificate"
 description: "A routine release of {{.WorkloadName}} is stuck. The old pod keeps serving and nothing crashes, but no new pod ever appears: there is no pod to describe and no log to read. Scaling up, a restart or a node drain would leave the app with fewer pods, not more."
 category: config
