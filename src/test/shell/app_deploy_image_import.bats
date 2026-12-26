@@ -56,6 +56,25 @@ teardown() {
   assert_called kind "testapp:latest"
 }
 
+@test "deploy loads the latest tag beside the app's own version, for the drills that run it" {
+  echo 'DOCKER_IMAGE_TAG=v1.2.0' >>"$CONTENT/apps/testapp/app.env"
+  PROFILE=kind CLUSTER_NAME=snowops run bash "$DEPLOY" deploy testapp
+  assert_success
+  assert_called kind "load docker-image testapp:v1.2.0 testapp:latest --name snowops"
+  PROFILE=k3d CLUSTER_NAME=snowops run bash "$DEPLOY" deploy testapp
+  assert_success
+  assert_called k3d "image import testapp:v1.2.0 testapp:latest -c snowops"
+}
+
+@test "deploy points latest at the app's version when the daemon has no latest" {
+  echo 'DOCKER_IMAGE_TAG=v1.2.0' >>"$CONTENT/apps/testapp/app.env"
+  stub_when docker "image inspect testapp:latest" 1
+  PROFILE=kind CLUSTER_NAME=snowops run bash "$DEPLOY" deploy testapp
+  assert_success
+  refute_called docker "build"
+  assert_called docker "tag testapp:v1.2.0 testapp:latest"
+}
+
 @test "incluster deploy does not import or load (registry-backed)" {
   PROFILE=incluster run bash "$DEPLOY" deploy testapp
   [ "$status" -eq 0 ]

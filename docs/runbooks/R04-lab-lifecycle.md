@@ -196,7 +196,8 @@ docker restart <new-node>
 
 **The app lands in ImagePullBackOff on the new node.** Locally built lab images
 (`go-api`, `echo-server`) are side-loaded with `k3d image import` at deploy time
-(`src/engine/deploy.sh`) and exist in no registry. A fresh node has an empty
+(`src/engine/deploy.sh`), the app's version and `latest`, and exist in no
+registry. A fresh node has an empty
 image store, so re-import after it joins. Import every built tag, not only the
 one running: scenarios use others (backup-restore-drill's `data-writer` runs
 `go-api:latest` with `imagePullPolicy: Never`, env-promotion runs `v1.1.0`), and
