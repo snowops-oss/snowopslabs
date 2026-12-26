@@ -84,6 +84,15 @@ teardown() { stub_teardown; }
   [[ "$output" == *"rule of its own"* ]] || false
 }
 
+@test "mesh identity: a call that gets through may be on a connection from before the policy" {
+  CRON_CHARGE=200 run "$CHECKS/only-checkout-charges.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"up to 45 seconds"* ]] || false
+  CHARGE=403 run "$CHECKS/only-checkout-charges.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"45 seconds"* ]] || false
+}
+
 @test "mesh identity: no pod to call from is not a refusal" {
   SCANNER=NONE run "$CHECKS/plaintext-refused.sh"
   [ "$status" -eq 1 ]
