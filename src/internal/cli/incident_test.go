@@ -128,6 +128,10 @@ func TestTidyAfterFix(t *testing.T) {
 			tidyAfterFix(dummyCmd(&buf), "oom-kill", incsvc.Target{Namespace: "go-api", Workload: "go-api"}, tt.silent)
 
 			out := buf.String()
+			// Some resolve.sh wait for a rollout, so the pause is explained.
+			if !strings.HasPrefix(out, "\nPutting the lab back as it was") {
+				t.Errorf("the tidy-up starts without a word: %q", out)
+			}
 			// The tidy-up's run log is kept back unless it fails.
 			if got := strings.Contains(out, "resolve.sh exited 1"); got != tt.wantAdvice {
 				t.Errorf("tidy-up log shown = %v, want %v; output: %q", got, tt.wantAdvice, out)

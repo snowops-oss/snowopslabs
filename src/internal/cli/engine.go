@@ -60,35 +60,52 @@ func shutdownEngine(eng *run.Engine) error {
 	return eng.Shutdown(ctx)
 }
 
-// scriptEnv returns the environment scripts run with through the run engine:
-// the same values scriptExec passes, since scripts read their settings from
-// the environment and never source .env.
-func scriptEnv() map[string]string {
-	env := map[string]string{
-		"CLUSTER_NAME":         cfg.ClusterName,
-		"DOMAIN_SUFFIX":        cfg.DomainSuffix,
+// labEnv returns the lab's settings as every script and Make target gets them.
+// Scripts read their settings from the environment and never source .env.
+func labEnv() map[string]string {
+	// Every value from .env and runtime.env, and the lab's own kubeconfig, so a
+	// run never goes through the user's current kubectl context.
+	env := maps.Clone(cfg.ScriptEnv)
+	if env == nil {
+		env = map[string]string{}
+	}
+	maps.Copy(env, cfg.K8sOutputs().KubeEnv())
+	// The core settings, so scripts get them (or their defaults) even without
+	// .env or runtime.env.
+	maps.Copy(env, map[string]string{
+		"CLUSTER_NAME":  cfg.ClusterName,
+		"PROJECT_ROOT":  cfg.ProjectRoot,
+		"LAB_STATE_DIR": cfg.StateDir,
+		"DOMAIN_SUFFIX": cfg.DomainSuffix,
+		// Scripts build lab URLs from this so a fallback ingress port is kept.
+		"INGRESS_URL_SUFFIX":   cfg.IngressURLSuffix(),
 		"HTTP_PORT":            cfg.HTTPPort,
 		"HTTPS_PORT":           cfg.HTTPSPort,
+		"LAB_CPUS":             cfg.LabCPUs,
+		"LAB_MEMORY":           cfg.LabMemory,
 		"INGRESS_CLASS":        cfg.IngressClass,
 		"INGRESS_PROVIDER":     cfg.IngressProvider,
 		"STORAGE_CLASS":        cfg.StorageClass,
 		"PROFILE":              cfg.Profile,
 		"MONITORING_NAMESPACE": cfg.MonitoringNamespace,
-
-		// The bound workload (ADR-0014). Incident scripts also get TARGET_*
-		// from the fault's target.
-		"WORKLOAD_NAME":      scenes.Workload.Name,
-		"WORKLOAD_NAMESPACE": scenes.Workload.Namespace,
-		"WORKLOAD_PORT":      scenes.Workload.Port,
-		"WORKLOAD_METRIC":    scenes.Workload.Metric,
-	}
-	env["LAB_STATE_DIR"] = cfg.StateDir
-	// Every run reaches the lab's cluster through its own kubeconfig, never
-	// through the user's current kubectl context.
-	maps.Copy(env, cfg.K8sOutputs().KubeEnv())
+	})
+	// --verbose keeps the output scripts trim by default, such as the
+	// client-go discovery errors platform/_lib/helm.sh filters.
 	if verbose {
 		env["LABCTL_VERBOSE"] = "1"
 	}
+	return env
+}
+
+// scriptEnv returns the environment scripts run with through the run engine:
+// the lab's settings and the bound workload (ADR-0014). Incident scripts also
+// get TARGET_* from the fault's target.
+func scriptEnv() map[string]string {
+	env := labEnv()
+	env["WORKLOAD_NAME"] = scenes.Workload.Name
+	env["WORKLOAD_NAMESPACE"] = scenes.Workload.Namespace
+	env["WORKLOAD_PORT"] = scenes.Workload.Port
+	env["WORKLOAD_METRIC"] = scenes.Workload.Metric
 	return env
 }
 

@@ -25,5 +25,10 @@ call() {
 # want <namespace> <caller> <method> <path> <code> <hint> compares one answer.
 want() {
   _got=$(call "$1" "$2" "$3" "$4") || exit 1
-  [ "$_got" = "$5" ] || fail "$2: $3 $4 got $_got, want $5." "$6"
+  [ "$_got" != "$5" ] || return 0
+  if [ "$5" = 403 ] && [ "$_got" = 200 ]; then
+    fail "$2: $3 $4 got $_got, want $5." "$6" \
+      "Applied it just now? Check again in a minute: a connection that was open keeps the old rules for up to 45 seconds."
+  fi
+  fail "$2: $3 $4 got $_got, want $5." "$6"
 }

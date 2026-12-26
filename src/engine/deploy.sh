@@ -26,10 +26,17 @@ fi
 # Use explicit override if provided, otherwise use app.env default, otherwise fail
 DEPLOY_STRATEGY="${DEPLOY_STRATEGY:?app.env must define DEPLOY_STRATEGY or pass DEPLOY_STRATEGY=... on command line}"
 
+# tag_latest <image> <latest> - point latest at the image when the daemon has
+# no latest. One that is there stays: it is the newest build.
+tag_latest() {
+  docker image inspect "$2" >/dev/null 2>&1 || docker tag "$1" "$2"
+}
+
 # A docker-built image lives only in the host Docker daemon; on k3d/kind it must
 # be loaded into the cluster or the pod hits ImagePullBackOff. `app build` did
 # this but `app deploy` didn't, so a deploy after a cluster re-create failed.
-# Load the image into the cluster before deploying.
+# Load the image into the cluster before deploying, with its :latest tag, which
+# scenarios run and no pod of the app itself does.
 ensure_image_in_cluster() {
   [ "${COMMAND}" = "deploy" ] || return 0
   [ "${BUILD_STRATEGY:-}" = "docker" ] || return 0
@@ -37,6 +44,9 @@ ensure_image_in_cluster() {
   local profile="${PROFILE:-k3d}"
   local cluster="${CLUSTER_NAME:-snowops}"
   local image="${APP_NAME}:${DOCKER_IMAGE_TAG:-latest}"
+  local latest="${APP_NAME}:latest"
+  local -a images=("${image}")
+  [ "${image}" = "${latest}" ] || images+=("${latest}")
 
   case "${profile}" in
     k3d)
@@ -46,20 +56,22 @@ ensure_image_in_cluster() {
         bash "${ENGINE_DIR}/build.sh" "${APP_NAME}" # build.sh imports into k3d itself
         return 0
       fi
+      tag_latest "${image}" "${latest}"
       # Import is idempotent, so run it unconditionally rather than depend on the
       # `k3d image list` output format (which varies across k3d versions).
-      echo "[deploy] Importing ${image} into k3d cluster '${cluster}'..."
-      k3d image import "${image}" -c "${cluster}"
+      echo "[deploy] Importing ${images[*]} into k3d cluster '${cluster}'..."
+      k3d image import "${images[@]}" -c "${cluster}"
       ;;
     kind)
       command -v kind >/dev/null 2>&1 || return 0
       if ! docker image inspect "${image}" >/dev/null 2>&1; then
         echo "[deploy] Image ${image} not found in the local Docker daemon - building it first..."
-        bash "${ENGINE_DIR}/build.sh" "${APP_NAME}" # docker build only; kind load happens below
+        bash "${ENGINE_DIR}/build.sh" "${APP_NAME}"
       fi
-      # kind load is idempotent; the docker build strategy does not load into kind.
-      echo "[deploy] Loading ${image} into kind cluster '${cluster}'..."
-      kind load docker-image "${image}" --name "${cluster}"
+      tag_latest "${image}" "${latest}"
+      # kind load is idempotent, so it runs after a build as well.
+      echo "[deploy] Loading ${images[*]} into kind cluster '${cluster}'..."
+      kind load docker-image "${images[@]}" --name "${cluster}"
       ;;
     *)
       # incluster / registry-backed runtimes pull from a real registry - nothing to import.

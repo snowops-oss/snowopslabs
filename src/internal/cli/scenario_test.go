@@ -594,3 +594,47 @@ func TestScenario_RemediationNamesLabFilesInFull(t *testing.T) {
 		t.Errorf("verify's next step does not name the file in full %q:\n%s", want, out)
 	}
 }
+
+// Every script of a scenario, whether it sets up, grades or takes down, is
+// told which clone, cluster and lab address it works for. The lab here has
+// settings of its own, and the user's shell has none of them.
+func TestScenarioScripts_GetTheLabsSettings(t *testing.T) {
+	l := newTerminal(t)
+	names := []string{"PROJECT_ROOT", "CLUSTER_NAME", "LAB_STATE_DIR", "DOMAIN_SUFFIX", "INGRESS_URL_SUFFIX", "HTTP_PORT", "MONITORING_NAMESPACE", "WORKLOAD_NAME"}
+	for _, name := range names {
+		t.Setenv(name, "")
+		os.Unsetenv(name)
+	}
+	writeDrill(t, l)
+	record := "#!/usr/bin/env bash\nset -eu\nfor name in " + strings.Join(names, " ") +
+		"; do echo \"$name=${!name-unset}\"; done >\"" + l.Root + "/%s\"\n"
+	l.Write(t, "scenarios/drill/setup.sh", fmt.Sprintf(record, "setup"))
+	l.Write(t, "scenarios/drill/checks/fixed.sh", fmt.Sprintf(record, "check"))
+	l.Write(t, "scenarios/drill/teardown.sh", fmt.Sprintf(record, "teardown"))
+
+	l.mustRun("scenario", "up", "drill")
+	l.mustRun("scenario", "verify", "drill")
+	l.mustRun("scenario", "down", "drill")
+
+	want := strings.Join([]string{
+		"PROJECT_ROOT=" + l.Root,
+		"CLUSTER_NAME=clitest",
+		"LAB_STATE_DIR=" + filepath.Join(l.Home, "state", "clitest"),
+		"DOMAIN_SUFFIX=clitest.localhost",
+		"INGRESS_URL_SUFFIX=clitest.localhost:" + l.port,
+		"HTTP_PORT=" + l.port,
+		"MONITORING_NAMESPACE=monitoring",
+		"WORKLOAD_NAME=demo-app",
+	}, "\n") + "\n"
+	for _, script := range []string{"setup", "check", "teardown"} {
+		t.Run(script, func(t *testing.T) {
+			got, err := os.ReadFile(filepath.Join(l.Root, script))
+			if err != nil {
+				t.Fatalf("the %s script did not run: %v", script, err)
+			}
+			if string(got) != want {
+				t.Errorf("the %s script saw:\n%s\nwant:\n%s", script, got, want)
+			}
+		})
+	}
+}

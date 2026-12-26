@@ -309,3 +309,20 @@ node_memory_reserved() {
 forget_cluster() {
   rm -f "$(cluster_record_file "$1")"
 }
+
+# remove_drill_extras <cluster> - remove what a drill still runs beside the
+# lab's cluster: containers labelled snowops.net/lab=<cluster>, and the second
+# kind cluster whose kubeconfig lies in the lab's state directory. Needs
+# kubeconfig.sh.
+remove_drill_extras() {
+  local containers west
+  containers="$(docker ps -aq --filter "label=snowops.net/lab=$1" 2>/dev/null || true)"
+  if [ -n "$containers" ]; then
+    # shellcheck disable=SC2086 # one container ID per word
+    docker rm -f $containers >/dev/null || true
+  fi
+  west="$(lab_state_dir "$1")/west.kubeconfig"
+  if [ -f "$west" ] && kind delete cluster --name "$1-west" --kubeconfig "$west"; then
+    rm -f "$west"
+  fi
+}

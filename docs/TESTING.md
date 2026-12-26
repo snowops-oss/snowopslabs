@@ -314,6 +314,10 @@ item's prerequisites, which stay by design; then:
   `solution.md`), and the check must pass; the passing `status` runs the
   tidy-up itself, with no `resolve` after it.
 
+`labctl` runs with a learner's environment: only the solve script is told
+`PROJECT_ROOT` and the workload, so an item whose own scripts need a setting
+`labctl` does not pass fails here.
+
 After each, nothing may be left behind: no new namespace, no fault record, no
 `labfault-*` alert rule, and
 no new object in the workload's namespace (pods, ReplicaSets, events and other

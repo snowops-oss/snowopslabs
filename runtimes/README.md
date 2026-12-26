@@ -15,7 +15,7 @@ A provider directory `runtimes/<name>/` holds:
 | File | Contract |
 |---|---|
 | `up.sh` | Bring the target up. Idempotent: if it already exists, make sure it is healthy and exit 0. Writes `outputs.env` last, once the target is ready. |
-| `down.sh` | Remove the target, and its outputs once it is gone. Idempotent: exit 0 when it is already gone. State that another provider wrote (the `PROFILE` in `outputs.env` names it) is left alone, because the state directory is per cluster and shared by providers. |
+| `down.sh` | Remove the target, what a drill still runs beside it, and its outputs once it is gone. Idempotent: exit 0 when it is already gone. State that another provider wrote (the `PROFILE` in `outputs.env` names it) is left alone, because the state directory is per cluster and shared by providers. |
 | `status.sh` | Report whether the target is ready. Exit 0 when it is. Otherwise exit non-zero with one line on stderr that says why, naming Docker when the tool cannot list clusters instead of claiming the cluster is missing. Never changes anything and returns within a few seconds; labctl gives up after 20 seconds and reports that the check did not answer. |
 | `runtime.env` | Defaults for the provider, as `KEY=value` lines. |
 

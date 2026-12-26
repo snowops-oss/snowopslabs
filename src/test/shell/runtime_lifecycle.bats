@@ -259,7 +259,7 @@ STUB
     echo "\"$STUB_BIN/docker.rec\" \"\$@\""
     echo 'case "$1" in'
     echo "  rm) touch \"$STUB_DIR/removed\" ;;"
-    echo "  ps) [ -f \"$STUB_DIR/removed\" ] || echo abc123 ;;"
+    echo "  ps) case \"\$*\" in *k3d.cluster=*) [ -f \"$STUB_DIR/removed\" ] || echo abc123 ;; esac ;;"
     echo 'esac'
   } >"$STUB_BIN/docker"
   chmod +x "$STUB_BIN/docker"
@@ -270,6 +270,13 @@ STUB
   assert_called docker "ps -aq --filter label=k3d.cluster=testcluster"
   assert_called docker "rm -f abc123"
   assert_called docker "network rm k3d-testcluster"
+}
+
+@test "k3d down removes the containers a drill runs beside the cluster, before its network" {
+  stub_when docker "label=snowops.net/lab=testcluster" 0 "partner1"
+  run bash "$ROOT/runtimes/k3d/down.sh" testcluster
+  assert_called docker "rm -f partner1"
+  assert_called k3d "cluster delete testcluster"
 }
 
 # --- kind -------------------------------------------------------------------
@@ -296,4 +303,24 @@ STUB
   run bash "$ROOT/runtimes/kind/down.sh" testcluster
   [ "$status" -eq 0 ]
   refute_called kind "delete cluster"
+}
+
+@test "kind down removes the containers and the second cluster of a drill that was still up" {
+  stub_stdout kind "testcluster" # `get clusters` lists it
+  stub_when docker "label=snowops.net/lab=testcluster" 0 "partner1"
+  mkdir -p "$SNOWOPS_HOME/state/testcluster"
+  touch "$SNOWOPS_HOME/state/testcluster/west.kubeconfig"
+  run bash "$ROOT/runtimes/kind/down.sh" testcluster
+  assert_success
+  assert_called docker "rm -f partner1"
+  assert_called kind "delete cluster --name testcluster-west"
+  assert_called kind "delete cluster --name testcluster"
+  [ ! -e "$SNOWOPS_HOME/state/testcluster/west.kubeconfig" ]
+}
+
+@test "kind down leaves a cluster of a similar name that no drill made" {
+  stub_stdout kind "testcluster" # `get clusters` lists it
+  run bash "$ROOT/runtimes/kind/down.sh" testcluster
+  assert_success
+  refute_called kind "delete cluster --name testcluster-west"
 }

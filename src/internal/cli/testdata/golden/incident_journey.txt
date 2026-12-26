@@ -145,6 +145,8 @@ It was: demo-fault - Demo fault
 
 Like finding these? The Kubernetes Incident Response Field Guide has the fix for more of them: https://labs.snowops.net/#updates
 
+Putting the lab back as it was. This can take a minute.
+
 Next:
   labctl incident inject --random    # another incident, picked at random
   labctl scenario up demo-scenario   # a scenario: build and get graded

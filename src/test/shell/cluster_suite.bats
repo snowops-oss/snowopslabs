@@ -199,6 +199,19 @@ scratch_scenario() {
   [[ "$output" == *"PASS  nothing left behind after scenario down"* ]] || false
 }
 
+@test "labctl runs with a learner's shell while the solve is told about the lab" {
+  scratch_scenario
+  local real
+  real="$(command -v labctl)"
+  printf '#!/bin/sh\necho "${PROJECT_ROOT-unset} ${WORKLOAD_NAME-unset}" >>"$LAB/labctl-saw"\nexec "%s" "$@"\n' "$real" >"$BATS_TEST_TMPDIR/labctl-spy"
+  chmod +x "$BATS_TEST_TMPDIR/labctl-spy"
+  printf '#!/bin/sh\necho "$PROJECT_ROOT $WORKLOAD_NAME" >"$LAB/solve-saw"\ntouch "$LAB/solved"\n' >"$ITEMS_ROOT/scenarios/drill/test/solve.sh"
+  LABCTL="$BATS_TEST_TMPDIR/labctl-spy" PROJECT_ROOT=/from/the/caller run "$RUN" scenario drill
+  assert_success
+  [ "$(sort -u "$LAB/labctl-saw")" = "unset unset" ]
+  [ "$(cat "$LAB/solve-saw")" = "$ITEMS_ROOT go-api" ]
+}
+
 @test "record mode writes the untouched and solved fixtures into the scenario" {
   scratch_scenario
   RECORD=1 run "$RUN" scenario drill

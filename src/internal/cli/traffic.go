@@ -5,7 +5,6 @@ package cli
 import (
 	"context"
 	"io"
-	"maps"
 	"strings"
 
 	trafficsvc "github.com/snowops-oss/snowopslabs/internal/service/traffic"
@@ -107,10 +106,7 @@ func runTrafficOperation(ctx context.Context, out io.Writer, verb string,
 	}
 	defer cleanup()
 
-	env := make(map[string]string, len(cfg.ScriptEnv))
-	maps.Copy(env, cfg.ScriptEnv)
-	maps.Copy(env, scriptEnv())
-	svc, err := trafficsvc.New(eng, cfg.ProjectRoot, env)
+	svc, err := trafficsvc.New(eng, cfg.ProjectRoot, scriptEnv())
 	if err != nil {
 		return err
 	}

@@ -29,11 +29,14 @@ if ! k3d cluster list "$CLUSTER_NAME" &>/dev/null && [ -z "$(cluster_containers)
   echo -e "${YELLOW}Cluster '$CLUSTER_NAME' not found.${NC}"
   # Leftover state this runtime wrote for the cluster goes; another runtime's stays.
   if owns_lab_state "$CLUSTER_NAME" k3d; then
+    remove_drill_extras "$CLUSTER_NAME"
     forget_lab_state "$CLUSTER_NAME" k3d
   fi
   exit 0
 fi
 
+# A drill's container on the cluster's network would keep k3d from removing it.
+remove_drill_extras "$CLUSTER_NAME"
 with_user_kubeconfig k3d cluster delete "$CLUSTER_NAME" ||
   echo -e "${YELLOW}k3d could not delete '$CLUSTER_NAME' cleanly; removing its containers directly.${NC}"
 

@@ -109,7 +109,7 @@ explore:
       command: "kubectl -n id-shop exec deploy/checkout -c istio-proxy -- pilot-agent request GET certs 2>/dev/null | grep -m1 spiffe"
     - label: "3. Require mesh certificates (snippet 1), then run command 1 again"
       command: "labctl scenario render mesh-service-identity manifests/strict-mtls.yaml | kubectl apply -f -"
-    - label: "4. Refuse everything by default (snippet 2), then run command 1 again: 403 now, and 000 for the caller without a certificate"
+    - label: "4. Refuse everything by default (snippet 2), then run command 1 again: 403 now, and 000 for the caller without a certificate. A connection that was open keeps the old rules for up to 45 seconds"
       command: "labctl scenario render mesh-service-identity manifests/deny-by-default.yaml | kubectl apply -f -"
     - label: "5. Allow checkout to charge (snippet 3), then run command 1 again"
       command: "labctl scenario render mesh-service-identity manifests/checkout-charges.yaml | kubectl apply -f -"
