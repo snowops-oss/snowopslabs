@@ -259,6 +259,10 @@ outlive the scenario that created them.
   uninstallScript: scripts/disable-tracing.sh
 ```
 
+A script that starts a container beside the cluster labels it
+`snowops.net/lab=$CLUSTER_NAME`, so `labctl teardown` and
+`labctl reset --rebuild` remove it when the scenario is still up.
+
 ## Checks
 
 Checks are the grading primitive. Write them as "what must be true when this
