@@ -38,8 +38,12 @@ fail() {
   exit 1
 }
 
-# What a solve script is told about the lab it solves.
-export WORKLOAD_NAME="$app" WORKLOAD_NAMESPACE="$app" PROJECT_ROOT="$root" LABCTL="$labctl"
+# What a solve script is told about the lab it solves. labctl runs without it,
+# as from a learner's shell, so an item that needs more than labctl gives fails.
+as_solver() {
+  env WORKLOAD_NAME="$app" WORKLOAD_NAMESPACE="$app" PROJECT_ROOT="$root" LABCTL="$labctl" "$@"
+}
+unset WORKLOAD_NAME WORKLOAD_NAMESPACE PROJECT_ROOT
 
 namespaces() { kubectl get namespaces -o name | sort; }
 
@@ -121,9 +125,9 @@ solve() {
   script="$root/${kind}s/$name/test/solve.sh"
   [ -x "$script" ] || fail "$kind $name has no executable test/solve.sh"
   if [ "${SOLVE_AS:-}" = participant ]; then
-    as_participant "$script" || fail "test/solve.sh exited $? as a participant"
+    as_solver env KUBECONFIG="$participant_config" "$script" || fail "test/solve.sh exited $? as a participant"
   else
-    "$script" || fail "test/solve.sh exited $?"
+    as_solver "$script" || fail "test/solve.sh exited $?"
   fi
   pass "ran test/solve.sh"
 }

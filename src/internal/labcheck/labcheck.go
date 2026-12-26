@@ -54,6 +54,7 @@ func AlertmanagerURL(cfg *config.Config) string {
 // ScriptEnv is the environment check scripts run with.
 func ScriptEnv(cfg *config.Config, w workload.Workload) []string {
 	env := []string{
+		"CLUSTER_NAME=" + cfg.ClusterName,
 		"DOMAIN_SUFFIX=" + cfg.DomainSuffix,
 		"INGRESS_URL_SUFFIX=" + cfg.IngressURLSuffix(),
 		"HTTP_PORT=" + cfg.HTTPPort,

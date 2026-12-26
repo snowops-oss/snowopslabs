@@ -574,6 +574,7 @@ script, check script and fault script run by the engine is given:
 | `WORKLOAD_PORT` | `8080` |
 | `WORKLOAD_METRIC` | `http_server_request_duration_seconds` |
 | `PROJECT_ROOT` | `/home/me/snowopslabs` (the clone) |
+| `CLUSTER_NAME` | `snowops` |
 | `LAB_STATE_DIR` | `/home/me/.snowops/state/snowops` |
 | `KUBECONFIG` | `/home/me/.snowops/state/snowops/kubeconfig` (the lab's own, one context) |
 
@@ -581,9 +582,9 @@ script, check script and fault script run by the engine is given:
 the lab whichever context the user has selected, and a script never passes
 `--context`. It is not set on the `incluster` profile.
 
-Check scripts also get the lab's ingress: `DOMAIN_SUFFIX`, `INGRESS_URL_SUFFIX`,
-`HTTP_PORT`, `HTTPS_PORT`, and `PROMETHEUS_URL`, `GRAFANA_URL` and
-`ALERTMANAGER_URL`. curl and browsers resolve a `*.localhost` host to this
+They also get the lab's ingress: `DOMAIN_SUFFIX`, `INGRESS_URL_SUFFIX`,
+`HTTP_PORT` and `HTTPS_PORT`. Check scripts get `PROMETHEUS_URL`, `GRAFANA_URL`
+and `ALERTMANAGER_URL` as well. curl and browsers resolve a `*.localhost` host to this
 machine themselves; other tools (openssl, dig, a language runtime) ask the
 system resolver, which often cannot. Such a script connects to `127.0.0.1` and
 names the host separately, as `openssl s_client -servername` does.

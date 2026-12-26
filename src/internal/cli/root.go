@@ -124,32 +124,8 @@ get graded on. A challenge is a timed incident, scored.`,
 		}
 
 		scriptExec = executor.New(cfg.ProjectRoot)
-		// Pass every value from .env and runtime.env to child scripts and Make
-		// targets; config.Load does not set them in the process environment.
-		for k, v := range cfg.ScriptEnv {
+		for k, v := range labEnv() {
 			scriptExec.SetEnv(k, v)
-		}
-		// Set the core cluster settings explicitly, so scripts get them (or
-		// their defaults) even without .env or runtime.env.
-		scriptExec.SetEnv("CLUSTER_NAME", cfg.ClusterName)
-		scriptExec.SetEnv("PROJECT_ROOT", cfg.ProjectRoot)
-		scriptExec.SetEnv("LAB_STATE_DIR", cfg.StateDir)
-		scriptExec.SetEnv("DOMAIN_SUFFIX", cfg.DomainSuffix)
-		// Scripts build lab URLs from this so a fallback ingress port is kept.
-		scriptExec.SetEnv("INGRESS_URL_SUFFIX", cfg.IngressURLSuffix())
-		scriptExec.SetEnv("HTTP_PORT", cfg.HTTPPort)
-		scriptExec.SetEnv("HTTPS_PORT", cfg.HTTPSPort)
-		scriptExec.SetEnv("LAB_CPUS", cfg.LabCPUs)
-		scriptExec.SetEnv("LAB_MEMORY", cfg.LabMemory)
-		scriptExec.SetEnv("INGRESS_CLASS", cfg.IngressClass)
-		scriptExec.SetEnv("INGRESS_PROVIDER", cfg.IngressProvider)
-		scriptExec.SetEnv("STORAGE_CLASS", cfg.StorageClass)
-		scriptExec.SetEnv("PROFILE", cfg.Profile)
-		scriptExec.SetEnv("MONITORING_NAMESPACE", cfg.MonitoringNamespace)
-		// --verbose keeps the output scripts trim by default, such as the
-		// client-go discovery errors platform/_lib/helm.sh filters.
-		if verbose {
-			scriptExec.SetEnv("LABCTL_VERBOSE", "1")
 		}
 		reg = platform.NewRegistryWithNamespace(cfg.ProjectRoot, cfg.MonitoringNamespace)
 		reg.StateRoot = cfg.StateDir
