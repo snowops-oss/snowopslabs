@@ -350,6 +350,7 @@ func tidyAfterFix(cmd *cobra.Command, name string, target incsvc.Target, silent 
 	if silent {
 		tidy = (*incsvc.Service).TidySilently
 	}
+	fmt.Fprintln(out, "\nPutting the lab back as it was. This can take a minute.")
 	// The tidy-up's own output only matters when it fails, so it is kept back
 	// and shown then; a passing fix ends on the result, not on a script's log.
 	var log bytes.Buffer
