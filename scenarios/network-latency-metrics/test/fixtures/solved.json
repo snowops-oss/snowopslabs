@@ -21,19 +21,19 @@
   "http": {
     "prometheus/api/v1/query?query=count%28max_over_time%28ALERTS%7Balertname%3D%22NetworkDrops%22%2Csource_app%3D%22checkout%22%2Cdestination_app%3D%22coupons%22%2Calertstate%3D%22firing%22%7D%5B3m%5D%29%29": {
       "status": 200,
-      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798078890.019,\"1\"]}]}}"
+      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798282121.223,\"1\"]}]}}"
     },
     "prometheus/api/v1/query?query=count%28max_over_time%28ALERTS%7Balertname%3D%22NetworkPathSlow%22%2Cdestination_app%3D%22stock%22%2Calertstate%3D%22firing%22%7D%5B3m%5D%29%29+unless+count%28max_over_time%28ALERTS%7Balertname%3D%22NetworkPathSlow%22%2Cdestination_app%3D%22pricing%22%2Calertstate%3D%22firing%22%7D%5B2m%5D%29%29": {
       "status": 200,
-      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798078889.935,\"1\"]}]}}"
+      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798282121.141,\"1\"]}]}}"
     },
     "prometheus/api/v1/query?query=count%28max_over_time%28ALERTS%7Balertname%3D~%22NetworkPathSlow%7CNetworkDrops%22%2Csource_app%21%3D%22stock%22%2Calertstate%3D%22firing%22%7D%5B3m%5D%29%29+unless+count%28ALERTS%7Balertname%3D~%22NetworkPathSlow%7CNetworkDrops%22%2Csource_app%21%3D%22stock%22%2Calertstate%3D%22firing%22%7D%29": {
       "status": 200,
-      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798078893.708,\"2\"]}]}}"
+      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798282124.788,\"2\"]}]}}"
     },
     "prometheus/api/v1/query?query=count%28sum+by+%28reporter%29+%28increase%28hubble_http_request_duration_seconds_count%7Bdestination_namespace%3D%22lat-shop%22%2Cdestination_app%3D%22stock%22%7D%5B3m%5D%29%29+%3E+0%29": {
       "status": 200,
-      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798078889.851,\"2\"]}]}}"
+      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798282121.060,\"2\"]}]}}"
     }
   },
   "results": {

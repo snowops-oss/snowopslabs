@@ -27,13 +27,13 @@
   "http": {
     "prometheus/api/v1/query?query=count%28argocd_app_info%29": {
       "status": 200,
-      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[]}}"
+      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798281943.957,\"2\"]}]}}"
     }
   },
   "results": {
     "argocd-server-ready": true,
     "demo-workload-running": true,
     "git-server-ready": true,
-    "sync-metrics-scraped": false
+    "sync-metrics-scraped": true
   }
 }

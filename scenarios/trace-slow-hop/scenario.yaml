@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: trace-slow-hop
+verified: true
 displayName: "Follow One Slow Order Through Six Services"
 description: "An order takes a second and a half, and it passes through six services. You turn on tracing in Istio and open one order in Jaeger. The trace blames the wrong service, because one app on the way does not hand on the headers that tie the calls together. You repair that, find the call where the caller waits and the service does not, read on that span what the time was spent on, and take it out. The checks place orders of their own and look for them in Jaeger."
 category: networking

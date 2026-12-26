@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: cluster-dns-routing
+verified: true
 displayName: "Teach Cluster DNS New Names"
 description: "Change the DNS every pod depends on, without taking it down. An app needs names only the company's DNS server knows, another calls a service by the name it had before it moved, and a third asks four questions for every answer. You forward a zone, rewrite one name and set a resolver option, and the checks ask every CoreDNS pod directly."
 category: networking

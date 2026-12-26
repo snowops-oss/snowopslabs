@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: egress-by-domain-name
+verified: true
 displayName: "Allow a Domain, Not an Address"
 description: "Lock down what a checkout app may send out of the cluster when the provider it pays never keeps an address. The provider's names move every 20 seconds, and a tracker nobody asked for sits in the same block of addresses, so no IP rule can be right. You write a Cilium policy by domain name, see how the DNS proxy feeds it, cover a whole family of names with one pattern, and close the lookup itself as a way out. The checks move the provider and call again."
 category: networking

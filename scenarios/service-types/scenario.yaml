@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: service-types
+verified: true
 displayName: "Five Callers, Five Kinds of Service"
 description: "Pick the right Service for each caller instead of one kind for all. A pod wants a stable name, another wants one pod in particular, a device outside knows only the nodes' addresses, customers want one address, and the billing system your pods call does not run in the cluster at all. You write a ClusterIP, a headless Service, a NodePort, a LoadBalancer with its address pool, and a Service without a selector. The checks call each app from where its caller stands."
 category: networking

@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: trace-dropped-packets
+verified: true
 displayName: "Trace a Dropped Packet"
 description: "Half of one node's requests time out and nothing in Kubernetes says why: every pod is Ready, every endpoint is right and there is no NetworkPolicy. You narrow it down to one direction between nodes, capture the packet on both ends, find the firewall rule that eats it, and fix it where it comes from, because the rule returns if you only delete it."
 category: networking

@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: pod-traffic-encryption
+verified: true
 displayName: "Encrypt Pod and Node Traffic"
 description: "Read a secret off the network, then make it unreadable. Two clients send a marked header to another node every second. You capture the wire with tcpdump and find both headers in clear text, turn on WireGuard in Cilium for pod traffic, see that host-network pods are still exposed, and close that gap too. The checks run their own capture, so they pass only when the packets on the wire are encrypted."
 category: networking

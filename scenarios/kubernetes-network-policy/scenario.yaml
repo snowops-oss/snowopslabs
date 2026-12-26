@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: kubernetes-network-policy
+verified: true
 displayName: "Write Network Policies from a List of Rules"
 description: "Last night the ops team added one network policy for its metrics. Now the shop is down, and a pod that should reach nothing reads its database. You get six rules in plain words and turn them into standard Kubernetes policies: deny by default, one rule at each end of a call, a door for customers, one pod of another team, and a network outside the cluster less one address. A table shows who reaches whom after every step, and the checks send the calls themselves."
 category: networking

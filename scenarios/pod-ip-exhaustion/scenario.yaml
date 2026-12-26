@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: pod-ip-exhaustion
+verified: true
 displayName: "The Nodes Are Out of Pod Addresses"
 description: "Scale an app to 30 pods on nodes with plenty of CPU and memory, and a third of them never start. Each node was given 16 addresses the day the cluster was built. You find that in the events, work out a plan that fits 110 pods on a node and 200 nodes, change Cilium's values, see that nothing moves, and then take the nodes over to the new range one at a time. The checks count real pods, their addresses and what answers."
 category: networking

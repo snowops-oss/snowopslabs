@@ -1,5 +1,5 @@
 name: namespace-stuck-terminating
-verified: false
+verified: true
 displayName: "Stuck deleting: a preview environment that will not go away"
 description: "Pull request 142 of {{.WorkloadName}} was merged, so its preview environment, the namespace preview-142, was deleted along with everything it used. The delete never finished: the namespace has been Terminating ever since, it looks empty, and the pipeline that wants to create it again gets \"object is being deleted\". Other previews, such as preview-150, are in use and must keep working."
 category: config

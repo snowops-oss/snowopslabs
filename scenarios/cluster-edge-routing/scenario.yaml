@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: cluster-edge-routing
+verified: true
 displayName: "Cluster Edge: Fixed Exit Address and BGP"
 description: "Connect a cluster to a network that has rules of its own. A partner outside the cluster lets in one source address, and a router outside it learns routes over BGP only. You send one app's traffic out through a fixed node with a Cilium egress gateway, give another app an external address, announce it to the router, and keep the caller's address on every request. A real FRR router and the partner's allow list decide whether it worked."
 category: networking
