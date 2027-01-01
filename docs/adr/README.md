@@ -29,5 +29,6 @@ otherwise have to reverse-engineer from the code.
 | [0018](0018-gateway-api-beside-ingress.md) | Gateway API as its own category beside ingress; Envoy Gateway first | Accepted |
 | [0019](0019-snowops-links.md) | `snowops://start/<fault>` links start a fault in the local lab after the learner confirms | Accepted |
 | [0020](0020-mcp-server.md) | `labctl mcp` lets an assistant coach over MCP; it runs labctl commands and has no tool that fixes | Accepted |
+| [0021](0021-object-storage-and-backup.md) | SeaweedFS as the lab's S3 store and Velero as its backup tool, each a platform category of its own | Proposed |
 
 Template: `0000-template.md`.

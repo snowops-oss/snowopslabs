@@ -1,0 +1,199 @@
+# The customers live in a namespace of their own, so they outlast the shop. They
+# order once a second and keep every receipt: the record the restored shop is
+# measured against.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: recovery-customers
+  labels:
+    app.kubernetes.io/part-of: disaster-recovery
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: targets
+  namespace: recovery-customers
+data:
+  loss-minutes: "{{.MaxLossMinutes}}"
+  outage-minutes: "{{.MaxOutageMinutes}}"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: code
+  namespace: recovery-customers
+data:
+  customers.py: |
+    # Orders once a second. Each accepted order becomes a line in
+    # /record/orders.log: when, the same in seconds, the order, its receipt. When
+    # the shop is back after an outage they look for their orders there, and
+    # /record/missed.log gets the ones it no longer has: when they saw it, the
+    # order, its receipt, and the second of the last order before that outage. A
+    # later restore can bring one back: a line ending in "back". Port 8000 has the same as metrics.
+    import http.client, http.server, os, secrets, threading, time, urllib.request
+
+    SHOP, RECORD, MISSED, RUN = "http://shop.recovery-shop:8080", "/record/orders.log", "/record/missed.log", "/record/run"
+    count = {"accepted": 0, "refused": 0, "missed": 0, "first": 0, "last": 0}
+
+    class Metrics(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = "".join([
+                "# TYPE recovery_orders_total counter\n",
+                *('recovery_orders_total{outcome="%s"} %d\n' % (o, count[o]) for o in ("accepted", "refused")),
+                "# TYPE recovery_orders_missed gauge\n", f"recovery_orders_missed {count['missed']}\n",
+                "# TYPE recovery_first_order_timestamp_seconds gauge\n",
+                f"recovery_first_order_timestamp_seconds {count['first']}\n",
+                "# TYPE recovery_last_order_timestamp_seconds gauge\n",
+                f"recovery_last_order_timestamp_seconds {count['last']}\n",
+            ]).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; version=0.0.4")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    def stamp(seconds):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds))
+
+    def say(text):
+        print(time.strftime("%T"), text, flush=True)
+
+    def look_for_orders(before):
+        with urllib.request.urlopen(SHOP + "/orders", timeout=10) as answer:
+            known = {line.decode().strip() for line in answer}
+        with open(MISSED, "a") as log, open(RECORD) as record:
+            now = stamp(time.time())
+            for line in record:
+                order = line.split(" ", 2)[2].strip()
+                if order not in known and order not in missing:
+                    log.write(f"{now} {order} {before}\n")
+                    missing.add(order)
+                elif order in known and order in missing:
+                    log.write(f"{now} {order} back\n")
+                    missing.remove(order)
+        count["missed"] = len(missing)
+
+    if not os.path.exists(RUN):
+        with open(RUN, "w") as new:
+            new.write(secrets.token_hex(6))
+    run = open(RUN).read()
+    # What the record says already, for a pod that starts in the middle of a drill.
+    with open(RECORD, "a+") as record, open(MISSED, "a+") as missed:
+        record.seek(0)
+        missed.seek(0)
+        for line in record:
+            count["accepted"] += 1
+            count["last"] = int(line.split()[1])
+            count["first"] = count["first"] or count["last"]
+        missing = set()
+        for line in missed:
+            _, order, receipt, since = line.split()
+            (missing.discard if since == "back" else missing.add)(f"{order} {receipt}")
+        count["missed"] = len(missing)
+
+    threading.Thread(target=http.server.ThreadingHTTPServer(("", 8000), Metrics).serve_forever, daemon=True).start()
+    refused_since, before, look = None, count["last"], count["accepted"] > 0
+    while True:
+        number = count["accepted"] + 1
+        order = f"{run}-{number:06d}"
+        try:
+            call = urllib.request.Request(SHOP, data=order.encode(), method="POST")
+            receipt = urllib.request.urlopen(call, timeout=2).read().decode()
+        except (OSError, http.client.HTTPException) as error:
+            count["refused"] += 1
+            if count["last"] and not refused_since:
+                refused_since, look = count["last"], True
+                before = refused_since
+                say(f"order {number} refused: {error}")
+        else:
+            now = int(time.time())
+            with open(RECORD, "a") as record:
+                record.write(f"{stamp(now)} {now} {order} {receipt}\n")
+            count["accepted"], count["last"] = number, now
+            count["first"] = count["first"] or now
+            if refused_since:
+                say(f"order {number} accepted, {now - refused_since} seconds after the one before it")
+                refused_since = None
+            elif number % 30 == 1:
+                say(f"order {number} accepted")
+            if look:
+                try:
+                    look_for_orders(before)
+                    look = False
+                except (OSError, http.client.HTTPException):
+                    pass  # The next order tries again.
+        time.sleep(1)
+  send_catalogue.py: |
+    # Sends the shop its catalogue, 16 MiB of random bytes, and writes down their
+    # checksum. It is sent once: a shop that loses it has to be given it back.
+    import hashlib, os, urllib.request
+
+    SUM = "/record/catalogue.sha256"
+    if os.path.exists(SUM):
+        print("The shop was given its catalogue before. Nothing was sent.")
+    else:
+        catalogue = os.urandom(16 << 20)
+        call = urllib.request.Request("http://shop.recovery-shop:8080/catalogue", data=catalogue, method="PUT")
+        urllib.request.urlopen(call, timeout=60)
+        with open(SUM, "w") as checksum:
+            checksum.write(hashlib.sha256(catalogue).hexdigest())
+        print("The shop has its catalogue.")
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: customers
+  namespace: recovery-customers
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: customers
+  template:
+    metadata:
+      labels:
+        app: customers
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: customers
+          image: python:3.13-alpine
+          command: [python3, /code/customers.py]
+          ports:
+            - name: metrics
+              containerPort: 8000
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: code
+              mountPath: /code
+            - name: record
+              mountPath: /record
+      volumes:
+        - name: code
+          configMap:
+            name: code
+        - name: record
+          persistentVolumeClaim:
+            claimName: record
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: record
+  namespace: recovery-customers
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 50Mi

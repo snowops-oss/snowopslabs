@@ -179,6 +179,19 @@ func TestDescribeMissing(t *testing.T) {
 	}
 }
 
+func TestDescribeMissing_StorageAndBackup(t *testing.T) {
+	oldReg := reg
+	t.Cleanup(func() { reg = oldReg })
+	reg = nil
+	var out bytes.Buffer
+	describeMissing(&out, "disaster-recovery", []string{"storage/seaweedfs", "backup/velero"}, nil, capacity.Footprints{})
+	for _, want := range []string{"  SeaweedFS (storage/seaweedfs)\n", "  Velero (backup/velero)\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("got:\n%s\nwant a line %q", out.String(), want)
+		}
+	}
+}
+
 // dashScenario needs Grafana and nothing else.
 const dashScenario = `apiVersion: scenario.snowops.net/v2
 name: dash

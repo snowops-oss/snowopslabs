@@ -40,6 +40,7 @@ against:
 | llm-inference-routing | 3.0 GB | Istio; three simulated model servers |
 | mesh-access-logs | 3.0 GB | Istio |
 | node-drain-drill | 3.0 GB | adds a second agent node while it runs |
+| disaster-recovery | 3.1 GB | SeaweedFS, Velero, and a pod that copies the volume while a backup or restore runs |
 | security-compliance | 3.1 GB | Kyverno, cert-manager |
 | egress-by-domain-name | 3.2 GB | Cilium, and a container beside the cluster |
 | chaos-engineering | 3.2 GB | Chaos Mesh, plus the stress it applies |

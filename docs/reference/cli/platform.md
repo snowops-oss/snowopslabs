@@ -2,7 +2,8 @@
 
 Platform components are the infrastructure the lab runs on: ingress,
 gateway, monitoring, logging, tracing, mesh, data, secrets, security,
-autoscaling, cost, gitops, chaos and the dashboard. Each lives in
+autoscaling, cost, gitops, chaos, object storage, backup and the dashboard. Each
+lives in
 `platform/<category>/<component>/` with a single `values.yaml` and a chart
 version pinned in `config/versions.env`.
 
@@ -12,6 +13,9 @@ as `data`.
 
 `gateway` installs on demand, beside the ingress provider: it is not part of the
 bulk `labctl platform up`, and it has one provider, so no env var is needed.
+`storage/seaweedfs` (an S3 store in the cluster) and `backup/velero` (backups of
+namespaces with their volumes) install on demand as well. Velero keeps its
+backups in the store, so the store goes first.
 
 ```bash
 labctl platform up                          # the full stack
@@ -20,6 +24,8 @@ MESH_PROVIDER=istio labctl platform up mesh # a category - provider from the env
 labctl platform up data/kafka               # a specific provider (additive category)
 labctl platform up data/postgres
 labctl platform up gateway                  # Envoy Gateway and the Gateway API CRDs
+labctl platform up storage/seaweedfs        # an S3 store
+labctl platform up backup/velero            # Velero, which needs the store
 ```
 
 ```bash

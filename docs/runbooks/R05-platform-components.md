@@ -87,6 +87,26 @@ the release and Envoy Gateway's own CRDs (`*.gateway.envoyproxy.io`). It deletes
 the Gateway API CRDs only when no other GatewayClass is left, because deleting a
 CRD deletes every Gateway and HTTPRoute of every implementation with it.
 
+**Velero skips hostPath volumes, and the lab's StorageClass makes them.** The
+backup completes, with a warning that the volume is of a type it does not
+support, and holds no data. k3d and kind both use the local-path provisioner,
+which makes a `local` volume instead when the claim carries the annotation
+`volumeType: local`. The annotation has to be there when the claim is made.
+
+**`kubectl exec deploy/velero` can land in a node agent's pod.** The chart gives
+both the same labels, and the Deployment's selector matches both. They run the
+same image, so `/velero` works in either, and `-c velero` fails in one of them.
+
+**One Velero restore that waits holds up every other.** A restore into a
+namespace whose Deployment already runs can make a second pod, which the
+ReplicaSet deletes at once. Velero then waits for that pod's volume until
+`fsBackupTimeout`. Velero's default is four hours and the lab sets five minutes.
+`kubectl -n velero rollout restart deploy/velero` ends the wait.
+
+**A Velero restore carries a finalizer only the server removes.**
+`platform/backup/velero/uninstall.sh` therefore deletes the restores before the
+release. Without that, deleting the CRD waits for a controller that is gone.
+
 **`helm show crds` on an OCI chart prints more than CRDs.** For an `oci://`
 reference Helm writes `Pulled:` and `Digest:` lines to stdout, and
 `kubectl apply -f -` rejects them with `apiVersion not set, kind not set`. Pull

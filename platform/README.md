@@ -202,6 +202,51 @@ CNPG's built-in failover is a ready-made day-2 drill - delete the primary pod
 and watch a replica promote (see the runbook). Kafka ships a kcat
 produce/consume smoke test in the runbook.
 
+### Object Storage (`storage/`)
+
+An S3-compatible store inside the cluster, for components that keep their data in
+a bucket.
+
+| Provider | Chart | Description |
+|----------|-------|-------------|
+| **seaweedfs** | `seaweedfs/seaweedfs` | Master, volume server, filer and S3 gateway in one pod, on a 5 GiB volume |
+
+The S3 endpoint is `http://seaweedfs-all-in-one.seaweedfs.svc:8333`, plain HTTP
+and reachable from inside the cluster only. The install makes one random access
+key and keeps it in the Secret `seaweedfs-s3`; installing again keeps the key.
+`labctl platform down storage/seaweedfs` removes the store with everything in it.
+
+Version pinned in `config/versions.env` (`SEAWEEDFS_CHART_VERSION`).
+
+### Backup (`backup/`)
+
+Backs up namespaces, objects and volume data together, and restores them.
+
+| Provider | Chart | Description |
+|----------|-------|-------------|
+| **velero** | `vmware-tanzu/velero` | The server, a node agent that copies the files on volumes, and the AWS plugin, which speaks S3 |
+
+Velero keeps its backups in the bucket `velero` of `storage/seaweedfs`, so install
+the store first. A backup takes the data of volumes only when it asks for it:
+
+```bash
+labctl platform up storage/seaweedfs
+labctl platform up backup/velero
+# The command line is in Velero's pods, so there is nothing to install.
+kubectl -n velero exec deploy/velero -- /velero backup create shop-1 \
+  --include-namespaces shop --default-volumes-to-fs-backup --wait
+kubectl -n velero exec deploy/velero -- /velero backup describe shop-1 --details
+labctl platform down backup/velero       # the backups stay in the bucket
+labctl platform down storage/seaweedfs   # and go with the store
+```
+
+> **hostPath volumes are skipped.** Velero does not read them, and the lab's
+> default StorageClass makes them. Give a claim the annotation
+> `volumeType: local` and it gets a volume Velero can read, as the shop of the
+> `disaster-recovery` scenario does.
+
+Version pinned in `config/versions.env` (`VELERO_CHART_VERSION`).
+
 ### Secrets Management (`secrets/`)
 
 Centralised secrets: a **Vault** backend plus the **External Secrets Operator
@@ -379,4 +424,10 @@ platform/
   chaos/
     _interface.yaml
     chaos-mesh/           install.sh, uninstall.sh, status.sh, values.yaml
+  storage/
+    _interface.yaml
+    seaweedfs/            install.sh, uninstall.sh, status.sh, values.yaml
+  backup/
+    _interface.yaml
+    velero/               install.sh, uninstall.sh, status.sh, values.yaml
 ```

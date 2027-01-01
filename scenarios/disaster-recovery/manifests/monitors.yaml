@@ -1,0 +1,36 @@
+# What Prometheus reads for the dashboard: the customers, and Velero's server and
+# node agents. Both are here, so the components install without Prometheus.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: recovery-customers
+  namespace: recovery-customers
+  labels:
+    release: prometheus
+    app.kubernetes.io/part-of: disaster-recovery
+spec:
+  selector:
+    matchLabels:
+      app: customers
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 5s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: recovery-velero
+  namespace: recovery-customers
+  labels:
+    release: prometheus
+    app.kubernetes.io/part-of: disaster-recovery
+spec:
+  namespaceSelector:
+    matchNames:
+      - velero
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: velero
+  podMetricsEndpoints:
+    - port: http-monitoring
+      interval: 10s

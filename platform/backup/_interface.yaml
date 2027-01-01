@@ -1,0 +1,43 @@
+# Backup Provider Interface
+# Any backup provider must satisfy this contract.
+# Current implementations: velero
+
+name: backup
+description: Backup and restore of namespaces, objects and volume data together, into object storage.
+
+provides:
+  - CRDs to ask for a backup, a schedule and a restore
+  - A copy of the files on a volume, for storage that cannot take snapshots
+  - Backups kept outside the namespaces they cover, in an S3 bucket
+
+requires:
+  kubernetes_resources:
+    - An S3 store (storage/seaweedfs), for the bucket backups go to
+  tools:
+    - helm
+    - kubectl
+
+env_variables:
+  VELERO_CHART_VERSION: "velero: pinned vmware-tanzu/velero chart version (config/versions.env)"
+
+scripts:
+  install.sh: "Make the bucket, install the server and the node agent, wait for the backup location (idempotent)"
+  uninstall.sh: "Remove the server, the node agent and the CRDs; the bucket keeps its backups"
+  status.sh: "Show the pods, the backup location, the backups and the restores"
+
+values:
+  values.yaml: "Helm chart values for the provider (k3d-minimal resources)"
+
+conventions:
+  - A backup takes the data of volumes only when it asks for it, which is
+    Velero's own default. Scenarios teach that choice, so the provider does not
+    make it.
+  - Backups are not the provider's to delete. A scenario removes the ones made
+    of its own namespaces.
+
+implementations:
+  velero:
+    chart: vmware-tanzu/velero
+    namespace: velero
+    crds: [backups.velero.io, restores.velero.io, schedules.velero.io]
+    notes: "Server, node agent and the AWS plugin, which speaks S3. Apache-2.0."

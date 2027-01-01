@@ -1,0 +1,31 @@
+{
+  "vars": {
+    "DomainSuffix": "snowops-kind.localhost",
+    "IngressClass": "traefik",
+    "IngressURLSuffix": "snowops-kind.localhost",
+    "LokiRetentionPeriod": "168h",
+    "MaxLossMinutes": "15",
+    "MaxOutageMinutes": "10",
+    "MonitoringNamespace": "monitoring",
+    "SinceActivation": "2m",
+    "WorkloadMetric": "http_server_request_duration_seconds",
+    "WorkloadName": "go-api",
+    "WorkloadNamespace": "go-api",
+    "WorkloadPort": "8080",
+    "WorkloadService": "go-api.go-api.svc.cluster.local"
+  },
+  "prometheusURL": "http://prometheus.snowops-kind.localhost",
+  "kubectl": {
+    "get backupstoragelocation/default --namespace velero -o jsonpath={.status.phase}": {
+      "out": "Available"
+    },
+    "get deployment/customers --namespace recovery-customers -o jsonpath={.status.readyReplicas}": {
+      "out": "1"
+    }
+  },
+  "http": {},
+  "results": {
+    "backup-location-available": true,
+    "customers-running": true
+  }
+}

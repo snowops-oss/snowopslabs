@@ -1,0 +1,149 @@
+# The shop: one pod that writes every order to a file on a volume. This is the
+# namespace the learner backs up, destroys and restores.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: recovery-shop
+  labels:
+    app.kubernetes.io/part-of: disaster-recovery
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: code
+  namespace: recovery-shop
+data:
+  shop.py: |
+    # Takes orders and keeps them in /data/orders.log, one per line: the order
+    # and a receipt made up here. An order is answered once it is on the disk.
+    import os, secrets, shutil, threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    ORDERS, CATALOGUE = "/data/orders.log", "/data/catalogue.bin"
+    writing = threading.Lock()
+
+    def drop_torn_line():
+        """A copy taken during a write can end in half a line. Cut it off."""
+        if os.path.exists(ORDERS):
+            with open(ORDERS, "rb+") as orders:
+                orders.truncate(orders.read().rfind(b"\n") + 1)
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def answer(self, status, body=b""):
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/orders":
+                with writing, open(ORDERS, "a+b") as orders:
+                    orders.seek(0)
+                    return self.answer(200, orders.read())
+            self.answer(200 if self.path == "/healthz" else 404)
+
+        def do_POST(self):
+            order = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            receipt = secrets.token_hex(8)
+            with writing, open(ORDERS, "a") as orders:
+                orders.write(f"{order} {receipt}\n")
+                orders.flush()
+                os.fsync(orders.fileno())
+            self.answer(201, receipt.encode())
+
+        def do_PUT(self):
+            left = int(self.headers["Content-Length"])
+            with open(CATALOGUE + ".part", "wb") as part:
+                while left and (piece := self.rfile.read(min(left, 1 << 20))):
+                    left -= part.write(piece)
+                part.flush()
+                os.fsync(part.fileno())
+            if left:
+                self.close_connection = True
+                return self.answer(400)
+            shutil.move(CATALOGUE + ".part", CATALOGUE)
+            self.answer(201)
+
+        def log_message(self, *args):
+            pass
+
+    drop_torn_line()
+    ThreadingHTTPServer(("", 8080), Handler).serve_forever()
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: orders
+  namespace: recovery-shop
+  annotations:
+    # The lab's provisioner makes hostPath volumes unless a claim asks for local
+    # ones, and Velero does not read hostPath volumes.
+    volumeType: local
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 200Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+  namespace: recovery-shop
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: shop
+  template:
+    metadata:
+      labels:
+        app: shop
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: shop
+          image: python:3.13-alpine
+          command: [python3, /code/shop.py]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: code
+              mountPath: /code
+            - name: orders
+              mountPath: /data
+      volumes:
+        - name: code
+          configMap:
+            name: code
+        - name: orders
+          persistentVolumeClaim:
+            claimName: orders
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop
+  namespace: recovery-shop
+spec:
+  selector:
+    app: shop
+  ports:
+    - name: http
+      port: 8080

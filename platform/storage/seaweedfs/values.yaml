@@ -1,0 +1,37 @@
+# Custom values for the seaweedfs/seaweedfs Helm chart.
+# Referenced by platform/storage/seaweedfs/install.sh via -f.
+# One pod runs the master, the volume server, the filer and the S3 gateway,
+# which is all a lab needs. The chart's separate StatefulSets stay off.
+
+master:
+  enabled: false
+  # Each bucket is written to several volume files at once. The chart's 1000 MB
+  # per file would book more than a laptop has free.
+  volumeSizeLimitMB: 100
+volume:
+  enabled: false
+filer:
+  enabled: false
+
+allInOne:
+  enabled: true
+  s3:
+    enabled: true
+    # Requests must be signed with the key in the Secret install.sh makes.
+    enableAuth: true
+    existingConfigSecret: seaweedfs-s3
+    # The message queue broker is a second API this lab does not use.
+    mqBroker: false
+  data:
+    type: persistentVolumeClaim
+    size: 5Gi
+  # There is one replica, so the chart's rule to keep replicas apart only
+  # stops the pod from starting again on its node.
+  affinity: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi

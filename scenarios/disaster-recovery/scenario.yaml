@@ -1,0 +1,191 @@
+apiVersion: scenario.snowops.net/v2
+name: disaster-recovery
+displayName: "Lose a Namespace, Bring Back Its Data"
+description: "A shop writes every order to a volume, and its customers keep the receipts. You back the shop up with Velero to an S3 store, let orders go on, and delete the whole namespace. Then you restore it and measure what it cost: how many orders are gone, and how long customers waited. The first backup you take says Completed and holds no data, and finding that out before the disaster is half of the drill. The checks compare the restored volume with the customers' receipts."
+category: operations
+track: kubernetes
+level: intermediate
+minutes: 40
+prerequisites:
+  platform:
+    - ingress
+    - monitoring/metrics
+    - monitoring/grafana
+    # The store first: Velero keeps its backups in it.
+    - storage/seaweedfs
+    - backup/velero
+  apps: []
+# Memory for this scenario's own workloads: 30 MiB for the shop and its customers,
+# and up to 150 MiB for the pod that copies the volume, for seconds at a time.
+requirements:
+  memory: 200Mi
+runtimes:
+  - k3d
+  - kind
+
+objectives:
+  - "Take a backup of a namespace with the data on its volume, and tell it from one that has none"
+  - "Restore a deleted namespace and prove the bytes are the ones that were lost"
+  - "Measure the recovery point: what was written after the backup and is gone"
+  - "Measure the recovery time: from the last order before the loss to the first one after"
+
+parameters:
+  - name: MaxLossMinutes
+    displayName: "Recovery point target (minutes)"
+    description: "The most recent orders the business accepts to lose, in minutes."
+    default: "15"
+    type: int
+    min: 1
+    max: 120
+  - name: MaxOutageMinutes
+    displayName: "Recovery time target (minutes)"
+    description: "How long customers may be unable to order, in minutes."
+    default: "10"
+    type: int
+    min: 1
+    max: 60
+
+stages:
+  - name: shop
+    description: A shop that keeps its orders and a catalogue on a volume, in the namespace you will lose
+    components:
+      - name: shop
+        type: manifest
+        path: manifests/shop.yaml
+  - name: customers
+    description: Customers in a namespace of their own, who order once a second and keep every receipt
+    components:
+      - name: customers
+        type: manifest
+        path: manifests/customers.yaml
+      - name: opening
+        type: script
+        script: scripts/stage.sh
+        uninstallScript: scripts/unstage.sh
+      - name: monitors
+        type: manifest
+        path: manifests/monitors.yaml
+      - name: recovery-dashboard
+        type: grafana-dashboard
+        path: dashboards/
+        namespace: "{{.MonitoringNamespace}}"
+
+checks:
+  - name: backup-location-available
+    type: kubectl
+    resource: backupstoragelocation/default
+    namespace: velero
+    jsonpath: "{.status.phase}"
+    operator: "=="
+    value: "Available"
+    remediation: "Velero cannot reach its bucket. Look at the store, then at Velero: labctl platform status storage/seaweedfs, and labctl platform status backup/velero"
+
+  - name: customers-running
+    type: kubectl
+    resource: deployment/customers
+    namespace: recovery-customers
+    jsonpath: "{.status.readyReplicas}"
+    operator: ">="
+    value: "1"
+    remediation: "The customers hold the receipts the restored shop is compared with. Look: kubectl -n recovery-customers get pods"
+
+  - name: backup-holds-the-volume
+    type: script
+    script: checks/backup-holds-the-volume.sh
+    pending: true
+    remediation: "Take a backup with the volume in it: kubectl -n velero exec deploy/velero -- /velero backup create shop-1 --include-namespaces recovery-shop --default-volumes-to-fs-backup --wait"
+
+  - name: shop-came-from-the-backup
+    type: script
+    script: checks/shop-came-from-the-backup.sh
+    pending: true
+    remediation: "Destroy the shop and restore it: kubectl delete namespace recovery-shop && kubectl -n velero exec deploy/velero -- /velero restore create --from-backup shop-1 --wait"
+
+  - name: bytes-came-back
+    type: script
+    script: checks/bytes-came-back.sh
+    timeoutSeconds: 60
+    pending: true
+    remediation: "The objects are not the data. See what your backup holds under Backup Volumes: kubectl -n velero exec deploy/velero -- /velero backup describe shop-1 --details"
+
+  - name: loss-within-target
+    type: script
+    script: checks/loss-within-target.sh
+    timeoutSeconds: 60
+    pending: true
+    remediation: "The age of the backup at the moment of the loss is what you lose. Measure it: bash {{.ProjectRoot}}/scenarios/disaster-recovery/scripts/measure.sh"
+
+  - name: outage-within-target
+    type: script
+    script: checks/outage-within-target.sh
+    timeoutSeconds: 60
+    pending: true
+    remediation: "See when customers were refused and when they were served again: kubectl -n recovery-customers logs deploy/customers --tail=20"
+
+references:
+  - label: "Velero - File system backup"
+    url: "https://velero.io/docs/main/file-system-backup/"
+    note: "How the node agent copies a volume, the two ways to choose volumes, and the limits: no hostPath volumes, and no single point in time for the files."
+  - label: "Velero - Restore reference"
+    url: "https://velero.io/docs/main/restore-reference/"
+    note: "The order things come back in, and what happens to an object that is already there."
+  - label: "Velero - Backup hooks"
+    url: "https://velero.io/docs/main/backup-hooks/"
+    note: "How to have a database flush or pause while its volume is copied."
+  - label: "Kubernetes - Volume snapshots"
+    url: "https://kubernetes.io/docs/concepts/storage/volume-snapshots/"
+    note: "What to use instead of a file copy when the storage driver can take one."
+
+snippets:
+  - label: "The shop, and the claim its orders are on"
+    description: "One pod, one volume. Look at the annotation on the claim: without it the lab's provisioner makes a kind of volume Velero does not read."
+    path: manifests/shop.yaml
+  - label: "The same backup as an object"
+    description: "What the command in step 3 creates. A Schedule holds the same fields under template, next to a cron line."
+    yaml: |
+      apiVersion: velero.io/v1
+      kind: Backup
+      metadata:
+        name: shop-1
+        namespace: velero
+      spec:
+        includedNamespaces:
+          - recovery-shop
+        defaultVolumesToFsBackup: true
+
+explore:
+  urls:
+    - label: "Grafana - the outage and the loss, as the customers see them"
+      url: "http://grafana.{{.IngressURLSuffix}}/d/disaster-recovery"
+  commands:
+    - label: "1. See the shop at work: customers order once a second, and the orders are on a volume"
+      command: "kubectl -n recovery-customers logs deploy/customers --tail=3; kubectl -n recovery-shop exec deploy/shop -- ls -l /data"
+    - label: "2. Take a backup the short way, and read what is in it. Look for Backup Volumes at the end"
+      command: "kubectl -n velero exec deploy/velero -- /velero backup create shop-0 --include-namespaces recovery-shop --wait; kubectl -n velero exec deploy/velero -- /velero backup describe shop-0 --details"
+    - label: "3. Take one that copies the volume too, and read the same place again"
+      command: "kubectl -n velero exec deploy/velero -- /velero backup create shop-1 --include-namespaces recovery-shop --default-volumes-to-fs-backup --wait; kubectl -n velero exec deploy/velero -- /velero backup describe shop-1 --details"
+    - label: "4. Let a minute of orders go by, then lose the whole namespace, volume included"
+      command: "sleep 60; kubectl delete namespace recovery-shop"
+    - label: "5. See what customers see"
+      command: "kubectl -n recovery-customers logs deploy/customers --tail=3"
+    - label: "6. Bring the shop back"
+      command: "kubectl -n velero exec deploy/velero -- /velero restore create --from-backup shop-1 --wait; kubectl -n recovery-shop rollout status deploy/shop"
+    - label: "7. Read the outage from the customers' side. The seconds in the last line are the recovery time"
+      command: "sleep 5; kubectl -n recovery-customers logs deploy/customers --tail=3"
+    - label: "8. Prove the bytes: the checksum the customers wrote down for the catalogue, then the restored file's"
+      command: "kubectl -n recovery-customers exec deploy/customers -- cat /record/catalogue.sha256; echo; kubectl -n recovery-shop exec deploy/shop -- sha256sum /data/catalogue.bin"
+    - label: "9. Put it together: a line with what came back, what is lost and when nobody could order, and the numbers below it"
+      command: "bash {{.ProjectRoot}}/scenarios/disaster-recovery/scripts/measure.sh"
+    - label: "10. Grade it"
+      command: "labctl scenario verify disaster-recovery"
+  tips:
+    - "Completed says that Velero did what it was asked. It does not say that it was asked for the volume. Until a backup lists your volume under Backup Volumes, treat it as a copy of the YAML."
+    - "Want to see it go wrong? Restore shop-0 first: every object returns, the pod is Ready, and /data is empty. Then delete the namespace again and restore shop-1."
+    - "Restore into an empty place. If you restored the wrong backup, or staged the shop again, delete the namespace first. Velero skips a claim that exists, and can wait five minutes for a pod the Deployment has already replaced, with every later restore in line behind it. 'kubectl -n velero rollout restart deploy/velero' ends the wait."
+    - "The recovery point is set when you take the backup, and the recovery time when you restore it. Nothing you do after the loss brings the last orders back."
+    - "Nobody takes backups by hand every hour. A schedule bounds the loss by its interval: kubectl -n velero exec deploy/velero -- /velero schedule create shop --schedule='*/15 * * * *' --include-namespaces recovery-shop --default-volumes-to-fs-backup"
+    - "The node agent reads the files while the shop writes them, so a copy can end in half an order. This shop cuts such a line off when it starts. A database needs a backup hook or a volume snapshot."
+    - "The second backup of a volume is quick. Only blocks the store does not have yet are sent: compare size and incremental size."
+    - "The bucket is in the same cluster as the shop. That covers a deleted namespace, and not a lost cluster or a lost laptop. A real one is somewhere else, with other credentials."
+    - "A backup name can be used once. For another round take shop-2, and restore that one."
+    - "Tear down with 'labctl scenario down disaster-recovery': both namespaces go, and the backups that name them. A backup of the whole cluster stays, and so do Velero and the store, because other scenarios can use them."
