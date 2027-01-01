@@ -99,6 +99,7 @@ func TestVerifiedContentSet(t *testing.T) {
 		"mesh-access-logs":          true,
 		"kubernetes-network-policy": true,
 		"trace-slow-hop":            true,
+		"disaster-recovery":         true,
 	}
 	verifiedScenarios := 0
 	for _, s := range c.Scenarios() {

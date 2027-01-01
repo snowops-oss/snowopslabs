@@ -87,7 +87,7 @@
    },
    "options": {
     "mode": "markdown",
-    "content": "Run the drill with this open. Two things happen, and only one of them is a recovery.\n\n**Objects come back.** Deleting the restore marker drops the ConfigMap count; applying the archive puts it straight back. That line returning to where it started is what a manifest backup guarantees.\n\n**Data does not.** The PVC is a claim, not the disk. Delete it and restore, and the claim returns bound to a *different* volume: the `volumename` on the right changes, and the volume's age below resets to zero. A brand-new empty disk. Nothing that was on the old one is in the archive, and nothing here brings it back \u2014 that needs a volume snapshot or Velero with restic."
+    "content": "Run the drill with this open. Two things happen, and only one of them is a recovery.\n\n**Objects come back.** Deleting the restore marker drops the ConfigMap count; applying the archive puts it straight back. That line returning to where it started is what a manifest backup guarantees.\n\n**Data does not.** The PVC is a claim, not the disk. Delete it and restore, and the claim returns bound to a *different* volume: the `volumename` on the right changes, and the volume's age below resets to zero. A brand-new empty disk. Nothing that was on the old one is in the archive, and nothing here brings it back \u2014 that needs a volume snapshot or a tool that copies the files, as Velero does in the disaster-recovery scenario."
    }
   },
   {

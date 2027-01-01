@@ -48,6 +48,10 @@ platform:
   gateway/envoy-gateway: 150  # estimate
   logging/loki: 350  # loki + alloy-logs, estimate
   tracing/tempo: 50
+  # The pods' working sets on a kind lab while backups and restores ran, at
+  # their peak, measured 2027-01-01.
+  storage/seaweedfs: 300
+  backup/velero: 350
 
 # Deployable apps, by name.
 apps:

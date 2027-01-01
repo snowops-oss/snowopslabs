@@ -108,6 +108,8 @@ var providerTitles = map[string]string{
 	"loki":             "Loki",
 	"tempo":            "Tempo",
 	"cilium":           "Cilium",
+	"seaweedfs":        "SeaweedFS",
+	"velero":           "Velero",
 }
 
 // pieceTitle names a platform prerequisite in plain words: the provider that

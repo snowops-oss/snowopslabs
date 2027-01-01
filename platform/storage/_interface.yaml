@@ -1,0 +1,44 @@
+# Object Storage Provider Interface
+# Any object storage provider must satisfy this contract.
+# Current implementations: seaweedfs
+
+name: storage
+description: S3-compatible object storage inside the cluster, for components that keep their data in a bucket.
+
+provides:
+  - An S3 endpoint inside the cluster, reached with path-style requests
+  - One access key, made when the store is installed and kept in a Secret
+  - A volume behind it, so what is stored survives a restart of the pod
+
+requires:
+  kubernetes_resources:
+    - A default StorageClass, for the store's volume
+  tools:
+    - helm
+    - kubectl
+
+env_variables:
+  SEAWEEDFS_CHART_VERSION: "seaweedfs: pinned seaweedfs/seaweedfs chart version (config/versions.env)"
+
+scripts:
+  install.sh: "Install the store and wait for its S3 endpoint (idempotent, keeps the access key)"
+  uninstall.sh: "Remove the store, its volume and everything stored in it"
+  status.sh: "Show the store's pod, its volume and its buckets"
+
+values:
+  values.yaml: "Helm chart values for the provider (k3d-minimal resources)"
+
+conventions:
+  - The provider names no bucket. The component that keeps its data here makes
+    its own, as backup/velero does.
+  - Nothing is reachable from outside the cluster. The S3 endpoint is plain HTTP
+    on a ClusterIP Service.
+  - The store runs in the lab's own cluster, so it goes when the cluster goes.
+
+implementations:
+  seaweedfs:
+    chart: seaweedfs/seaweedfs
+    namespace: seaweedfs
+    endpoint: "http://seaweedfs-all-in-one.seaweedfs.svc:8333"
+    credentials: "Secret seaweedfs-s3, keys access-key and secret-key"
+    notes: "Master, volume server, filer and S3 gateway in one pod. Apache-2.0."

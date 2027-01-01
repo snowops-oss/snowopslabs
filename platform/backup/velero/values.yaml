@@ -1,0 +1,60 @@
+# Custom values for the vmware-tanzu/velero Helm chart.
+# Referenced by platform/backup/velero/install.sh via -f.
+
+# The AWS plugin is the one that speaks S3. Its minor version follows Velero's.
+initContainers:
+  - name: velero-plugin-for-aws
+    image: velero/velero-plugin-for-aws:v1.14.2
+    imagePullPolicy: IfNotPresent
+    volumeMounts:
+      - mountPath: /target
+        name: plugins
+
+configuration:
+  backupStorageLocation:
+    - name: default
+      provider: aws
+      bucket: velero
+      default: true
+      config:
+        region: us-east-1
+        s3ForcePathStyle: "true"
+        s3Url: http://seaweedfs-all-in-one.seaweedfs.svc:8333
+  # Volume data is copied only for a backup that asks for it. Velero's default,
+  # written out because it decides what a backup is worth.
+  defaultVolumesToFsBackup: false
+  # One copy of a volume at a time, and everything else waits for it. The lab's
+  # volumes are small, so a copy that is not done by then never will be.
+  fsBackupTimeout: 5m
+
+credentials:
+  # install.sh makes it from the store's access key.
+  existingSecret: velero-s3
+
+# The lab's storage has no volume snapshots. The node agent reads the files of a
+# mounted volume instead.
+snapshotsEnabled: false
+deployNodeAgent: true
+
+# install.sh applies the chart's CRDs before an upgrade.
+upgradeCRDs: false
+
+# The chart waits up to an hour for a running backup before the pod stops.
+terminationGracePeriodSeconds: 10
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+nodeAgent:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi

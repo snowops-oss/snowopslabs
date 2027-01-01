@@ -31,6 +31,8 @@ setup() {
   # lookup is also a "get svc" call and must match its own rule first.
   stub_when kubectl "jsonpath={.spec.ports[0].port}" 0 "80"
   stub_when kubectl "get svc" 0 "service/kubernetes-dashboard-kong-proxy"
+  # Velero's install refuses a store that has no bucket for it.
+  stub_when kubectl "s3.bucket.list" 0 "velero"
 
   ROOT="$(project_root)"
 }

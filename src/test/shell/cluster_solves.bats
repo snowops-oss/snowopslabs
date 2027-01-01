@@ -988,3 +988,18 @@ STUB
   [ "$status" -ne 0 ]
   [[ "$output" == *"a trace that reaches rates"* ]] || false
 }
+
+@test "disaster-recovery backs the volume up before the loss, and waits for an order after the restore" {
+  solve_copy disaster-recovery
+  kubectl_with <<<'case "$*" in *"logs deploy/customers"*) echo "order 9 accepted, 20 seconds after the one before it" ;; esac'
+  run "$SOLVE"
+  assert_success
+  for round in solved-1 solved-2; do
+    in_order kubectl "backup create $round --include-namespaces recovery-shop --default-volumes-to-fs-backup --wait" \
+      "delete namespace recovery-shop" "restore create $round --from-backup $round --wait" "rollout status deployment/shop"
+  done
+  kubectl_with <<<'case "$*" in *"logs deploy/customers"*) echo "order 9 refused" ;; esac'
+  run "$SOLVE"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"an order in the restored shop"* ]] || false
+}

@@ -61,6 +61,7 @@ is on 8080, and on WSL or in Codespaces a browser may need more:
 | `node-drain-drill` | Day-2 operations | intermediate | 25m | Write a PodDisruptionBudget and drain a node under live traffic | 3.0 GB |
 | `cluster-upgrade-drill` | Day-2 operations | advanced | 60m | Roll worker nodes onto a new Kubernetes version one at a time under load | 2.9 GB |
 | `backup-restore-drill` | Day-2 operations | intermediate | 30m | Back up and restore a namespace, and find where a manifest backup stops | 2.2 GB |
+| `disaster-recovery` | Day-2 operations | intermediate | 40m | Back a namespace up with its volume, delete it, restore it with Velero, and measure what was lost and how long it took | 3.1 GB |
 
 Faults to inject on top of a scenario are in the [fault library](incidents.md).
 
@@ -1546,7 +1547,9 @@ something live state alone cannot see:
 > PersistentVolume data. Delete the ConfigMap and the `boot-id` survives a
 > restore; delete the claim and it comes back bound to a brand-new empty volume.
 > The object round-trips, the data does not. For stateful data use a volume
-> snapshot or Velero with restic.
+> snapshot, or Velero with a copy of the files: the
+> [`disaster-recovery`](#lose-a-namespace-bring-back-its-data-disaster-recovery)
+> scenario.
 
 > **Restore is point-in-time.** It re-applies the captured object specs
 > wholesale, so drift after the backup (a scale-up, a new image, a changed
@@ -1561,6 +1564,71 @@ something live state alone cannot see:
 
 > **Teardown removes the archives** along with the marker. They are keyed to a
 > token that teardown destroys, so a kept archive would only grade red next time.
+
+---
+
+### Lose a Namespace, Bring Back Its Data (`disaster-recovery`)
+
+**Category:** operations
+
+**What labctl stages:**
+- Namespace `recovery-shop`: a shop that writes every order to a volume, and a
+  catalogue of 16 MiB beside them
+- Namespace `recovery-customers`: customers who order once a second and keep each
+  receipt on a volume of their own. They outlast the shop, so they can say what it
+  had accepted
+- A Grafana dashboard (`/d/disaster-recovery`) with the outage, the loss, and the
+  backups that took the volume beside those that did not
+
+**What you do:** take a backup, see it say Completed, and find out that it holds
+no volume. Take one that does, let orders go on for a minute, and delete the
+namespace. Restore it, then read the two numbers every recovery is judged by: how
+many seconds of orders are gone (the recovery point), and how long customers were
+refused (the recovery time).
+
+**Prerequisites:**
+- Platform: ingress, monitoring/metrics, monitoring/grafana, storage/seaweedfs,
+  backup/velero
+
+**Checks (7):** Velero reaches its bucket · the customers and their record are there · a backup
+of this activation holds the whole volume · the shop there now was restored from
+that backup · the catalogue has its checksum and every order from before the
+backup has its receipt · the loss is within its target · the outage is within its
+target.
+
+The last five are `pending` until you have done the step. A restored namespace
+with an empty volume fails, and so do a shop you made again and a backup older
+than the activation. Set your own targets with `--set MaxLossMinutes=5` and
+`--set MaxOutageMinutes=2`.
+
+**Run the drill:** the ten commands under `labctl scenario info
+disaster-recovery`. `bash scenarios/disaster-recovery/scripts/measure.sh` draws
+the drill as the customers saw it and prints the numbers the checks grade:
+
+```
+####xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx......####
+# kept  x lost  . no order taken  (2 s each)
+
+Restored from the backup shop-1 at 2027-01-01T12:50:54Z
+  orders placed before the restore 78
+  of these in the restored shop    9
+  lost                             69
+  recovery point (RPO)             69 seconds, target 15 minutes
+  recovery time (RTO)              14 seconds, target 10 minutes
+```
+
+> **The bucket is in the lab's own cluster.** That covers a deleted namespace. It
+> does not cover a lost cluster: a real bucket is somewhere else, with other
+> credentials.
+
+> **A file copy is not a snapshot.** The node agent reads the files while the shop
+> writes them. Orders are only ever appended, and the shop drops a line cut in
+> half when it starts. A database needs a backup hook or a volume snapshot.
+
+`labctl scenario down` removes both namespaces and the backups that name them,
+with their data in the bucket. A backup of the whole cluster stays, and while it
+holds copies of the shop's volume, so do the drill's own: they share a repository.
+Velero and the store stay too, because other scenarios can use them.
 
 ---
 

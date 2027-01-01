@@ -1,0 +1,324 @@
+{
+  "uid": "disaster-recovery",
+  "title": "Disaster Recovery: what came back, what it cost",
+  "schemaVersion": 39,
+  "tags": [
+    "backup",
+    "restore",
+    "velero",
+    "operations"
+  ],
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "refresh": "5s",
+  "editable": true,
+  "graphTooltip": 1,
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "title": "What this drill looks like on a graph",
+      "type": "text",
+      "gridPos": {
+        "h": 5,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Run the drill with this open. Two numbers say what a recovery cost, and each has a panel.\n\n**The outage** is the peak on the left: seconds without an order, from the customers' side. It climbs when the namespace goes and drops back with the first order after the restore. That is the recovery time only if the orders are back too: an empty shop ends this line's climb, and not the outage. `measure.sh` counts from the first loss.\n\n**The loss** is the step on the right: orders the customers have a receipt for and the restored shop does not. It appears with the restore, because nobody can tell before. How high it gets was settled by the age of the backup, below."
+      }
+    },
+    {
+      "title": "Seconds since the last accepted order: the outage",
+      "type": "timeseries",
+      "description": "While the shop works this stays at a few seconds. The peak is the recovery time, when the restore brought the orders back. A shop that was restored empty takes orders as well: then the loss beside this shows every order, and the outage that counts is still running.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "stacking": {
+              "mode": "none"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "time() - max(recovery_last_order_timestamp_seconds)",
+          "legendFormat": "since the last order",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "title": "Orders with a receipt that the shop no longer has: the loss",
+      "type": "timeseries",
+      "description": "Counted by the customers when the shop is back. An empty volume loses every order so far. A later round adds its own loss.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "stacking": {
+              "mode": "none"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(recovery_orders_missed)",
+          "legendFormat": "orders lost",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "title": "Orders per second, as the customers see them",
+      "type": "timeseries",
+      "description": "Accepted orders stop and refused ones start with the loss of the namespace. The two change places again with the restore.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 14
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "stacking": {
+              "mode": "none"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(recovery_orders_total{outcome=\"accepted\"}[30s]))",
+          "legendFormat": "accepted",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(recovery_orders_total{outcome=\"refused\"}[30s]))",
+          "legendFormat": "refused",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "title": "Age of the newest backup, with or without data",
+      "type": "timeseries",
+      "description": "The recovery point if the shop went at this moment. Empty until the first backup since this activation. Careful: it starts again for a backup that took no volume as well. The panel below tells the two apart.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 14
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 12,
+            "stacking": {
+              "mode": "none"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(time() - max(velero_backup_last_successful_timestamp)) and on() (max(velero_backup_last_successful_timestamp) > max(recovery_first_order_timestamp_seconds))",
+          "legendFormat": "since the newest backup",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "title": "Backups that completed, and copies of the shop's volume",
+      "type": "timeseries",
+      "description": "Each event stands for half a minute. A backup that completed with no copy beside it holds no data.",
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 25,
+            "stacking": {
+              "mode": "none"
+            },
+            "spanNulls": false,
+            "lineInterpolation": "stepAfter"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "clamp_min(sum(velero_backup_success_total) - sum(velero_backup_success_total offset 30s), 0)",
+          "legendFormat": "a backup completed",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "clamp_min((count(podVolume_pod_volume_operation_latency_seconds_count{operation=~\".*-recovery-shop-kopia-backup\"}) or vector(0)) - (count(podVolume_pod_volume_operation_latency_seconds_count{operation=~\".*-recovery-shop-kopia-backup\"} offset 30s) or vector(0)), 0) and on() sum(velero_backup_success_total offset 30s)",
+          "legendFormat": "the volume was copied",
+          "refId": "B"
+        }
+      ]
+    }
+  ]
+}
