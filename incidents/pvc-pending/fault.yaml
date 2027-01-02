@@ -1,5 +1,5 @@
 name: pvc-pending
-verified: false
+verified: true
 displayName: "Pending: the release that needs storage never starts"
 description: "Today's release gives {{.WorkloadName}} a disk to keep uploads on. It worked in the cloud test cluster, but here the rollout has not moved since: the new pod has no node, no logs and no restarts, although the nodes have plenty of room. The old pod keeps serving, so users see nothing yet. The pager says a {{.WorkloadName}} pod has been waiting for a node."
 category: storage

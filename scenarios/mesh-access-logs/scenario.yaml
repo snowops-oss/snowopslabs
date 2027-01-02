@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: mesh-access-logs
+verified: true
 displayName: "Ask the Sidecar: Access Logs in the Mesh"
 description: "Three of a storefront's four calls fail, every pod is healthy, and two of the three services never saw a request. The caller's sidecar knows why. You turn access logs on for one workload and for failures only, read the response flag behind each 5xx, and fix three different causes: an empty route, a timeout that is too short and a TLS mode that does not match. The checks send the same calls, and look for your log lines."
 category: networking

@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: cni-from-scratch
+verified: true
 displayName: "Install the Network Plugin Yourself"
 description: "Start from a cluster that has no network: every node is NotReady and nothing gets an address. You read why from the node, install Cilium with the pod range and block size the network team gives you, prove that pods talk across nodes, then retire kube-proxy and clean up the rules it leaves behind. The checks look at real addresses, real requests and the nodes' own iptables."
 category: networking

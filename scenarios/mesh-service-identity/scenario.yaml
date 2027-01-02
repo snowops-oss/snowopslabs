@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: mesh-service-identity
+verified: true
 displayName: "Decide Who May Call Whom in the Mesh"
 description: "Give a payments service callers it can prove. Four pods can reach it today, one of them from outside the mesh in plain text. You require mesh certificates, refuse everything by default, then allow checkout to charge and reports to read, each by its ServiceAccount and nothing by its IP address. The checks send every caller's requests, the ones that must work and the ones that must not."
 category: networking

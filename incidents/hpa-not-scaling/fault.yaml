@@ -1,5 +1,5 @@
 name: hpa-not-scaling
-verified: false
+verified: true
 displayName: "Autoscaler set, replica count stuck"
 description: "Traffic to {{.WorkloadName}} has gone up and it still runs the number of pods it started with. It has an autoscaler for exactly this, and somebody checked its settings: the target and the limits are right. Nothing crashes, every pod is Ready, and the nodes have room for more. If traffic keeps climbing, the pods that are there have to take all of it."
 category: resources

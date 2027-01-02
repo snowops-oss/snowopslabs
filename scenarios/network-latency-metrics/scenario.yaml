@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: network-latency-metrics
+verified: true
 displayName: "Slow Network or Slow Code? Read It in Prometheus"
 description: "Ordering is slow and coupons are broken, and every team says it is the network. Checkout calls three services: one is slow because of its own code, one sits behind a slow link, and one never gets the packets. You make Cilium time each request at both ends, find in Prometheus which wait is the network's, read the reason packets are dropped, turn both into alerts, and fix the two that are yours. The checks look at the alerts that fired and at real requests."
 category: networking

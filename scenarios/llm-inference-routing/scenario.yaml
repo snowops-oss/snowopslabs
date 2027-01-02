@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: llm-inference-routing
+verified: true
 displayName: "Route LLM Requests by Model Load"
 description: "A support chat on three model servers is quick twice and stuck the third time, because a batch job has filled one server's queue and an ordinary Service cannot see queues. You put the servers in an InferencePool, send a Gateway route to it, and let an endpoint picker choose by queue length, free cache and who has read the prompt before. The servers are vLLM simulators, so no GPU is needed."
 category: networking

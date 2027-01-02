@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: gateway-api-migration
+verified: true
 displayName: "Ingress to Gateway API Migration"
 description: "Move a live shop from an Ingress with controller annotations to Gateway API, with no failed requests. Envoy Gateway runs beside the ingress controller. You write the Gateway and HTTPRoutes that match the Ingress (host, path, prefix rewrite), add a TLS listener signed by the lab CA, split traffic 80/20 between two releases, route to a Service in another namespace through a ReferenceGrant, then cut a steady client over to the Gateway and delete the Ingress. Each step is graded from a request through the Gateway, and the cut-over from the client's own error counts."
 category: networking

@@ -1,5 +1,5 @@
 name: node-taint-not-tolerated
-verified: false
+verified: true
 displayName: "Pending: the node reserved for the app will not take it"
 description: "A node was reserved for {{.WorkloadName}} so that nothing else competes with it during the sale. Today's release moves {{.WorkloadName}} onto that node, and its author says it carries the setting that lets it in. The rollout has not moved since: the new pod is Pending, while the reserved node has plenty of room. The old pod keeps serving, so users see nothing yet. The pager says a {{.WorkloadName}} pod has been waiting for a node."
 category: resources

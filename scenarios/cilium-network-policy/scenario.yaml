@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: cilium-network-policy
+verified: true
 displayName: "Network Policy with Cilium and Hubble"
 description: "Close an open namespace without breaking the shop inside it. Three clients call the orders service: a storefront, another team's crawler, and one nobody wrote down. You deny everything by default, let the storefront read orders and nothing else with an HTTP rule, then find the call you broke in Hubble's flow log and allow exactly that one. Each step is graded by sending the requests, allowed and refused, from the pods themselves."
 category: networking

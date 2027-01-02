@@ -15,7 +15,7 @@
   "prometheusURL": "http://prometheus.snowops.localhost",
   "kubectl": {
     "get daemonset/cilium --namespace kube-system -o jsonpath={.status.numberReady}": {
-      "out": "3"
+      "out": "2"
     },
     "get deployment/orders --namespace np-shop -o jsonpath={.status.readyReplicas}": {
       "out": "1"
@@ -24,7 +24,7 @@
   "http": {
     "prometheus/api/v1/query?query=count%28hubble_flows_processed_total%29": {
       "status": 200,
-      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[{\"metric\":{},\"value\":[1798075785.674,\"354\"]}]}}"
+      "body": "{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[]}}"
     },
     "prometheus/api/v1/query?query=sum%28increase%28hubble_drop_total%7Breason%3D%22POLICY_DENIED%22%2Csource_app%3D%22crawler%22%2Cdestination_app%3D%22orders%22%7D%5B1m%5D%29%29": {
       "status": 200,
@@ -33,7 +33,7 @@
   },
   "results": {
     "cilium-ready": true,
-    "flow-metrics-scraped": true,
+    "flow-metrics-scraped": false,
     "refusals-recorded": false,
     "shop-ready": true
   }

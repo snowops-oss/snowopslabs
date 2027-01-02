@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: service-across-clusters
+verified: true
 displayName: "One Service, Two Clusters"
 description: "Connect your cluster to a second one and let a Service have pods in both. The stock service runs only in the west cluster and your web app cannot reach it. You join the two clusters with Cilium's cluster mesh, share the Service so its ordinary name works from here, and set up catalog to stay local while it is healthy and fail over when it is not. The checks look at which cluster's pod answered."
 category: networking

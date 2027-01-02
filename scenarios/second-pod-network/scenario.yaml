@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: second-pod-network
+verified: true
 displayName: "Give Pods a Second Network"
 description: "Put backup traffic on a network of its own. A store listens only on the storage network and a backup client cannot reach it, because a pod gets one interface by default. You define the storage network for Multus, attach both pods with fixed addresses, and check that everything else, DNS and the default route included, still uses the pod network."
 category: networking

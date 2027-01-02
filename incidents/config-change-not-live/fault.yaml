@@ -1,5 +1,5 @@
 name: config-change-not-live
-verified: false
+verified: true
 displayName: "502s: the settings were updated and nothing got better"
 description: "The pricing team moved their service to a new address this morning and switched the old one off. A teammate updated {{.WorkloadName}}'s settings to match and marked it done, but every request to {{.WorkloadName}} that needs a price still fails with a 502. The pricing service answers from any other pod. {{.WorkloadName}} is Ready, has not restarted, and nobody has released it today."
 category: config

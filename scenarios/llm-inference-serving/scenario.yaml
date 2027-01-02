@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: llm-inference-serving
+verified: true
 displayName: "LLM Inference Serving"
 description: "Run a model server on Kubernetes the way a platform team has to: serve a small language model with llama.cpp's server on CPU behind a Service, measure its memory under a burst of completion requests and set requests and limits from that peak, then scale it with KEDA on the server's request queue rather than CPU, out under the burst and back down after it. Each step is graded from the cluster: a completion through the Service, the ScaledObject's trigger, the replica history in Prometheus, and the memory peak against the limit."
 category: scalability

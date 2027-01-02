@@ -1,5 +1,6 @@
 apiVersion: scenario.snowops.net/v2
 name: supply-chain-security
+verified: true
 displayName: "Supply Chain Security (Scan, Sign, Admit)"
 description: "Take the {{.WorkloadName}} namespace from 'any image runs' to 'only signed images run'. The scenario brings a lab OCI registry and pushes {{.WorkloadName}}'s image into it twice: the build you will sign, and an unsigned copy with a different digest. You scan the build with a Trivy Job and read the findings, make a cosign key pair inside the cluster (no account, keys in a Secret) and sign the build by digest, write a Kyverno verifyImages policy in Audit, move the app onto the signed digest, and promote the policy to Enforce. The grading asks the admission webhook itself: an unsigned image must be refused at admission and the signed one must run."
 category: security

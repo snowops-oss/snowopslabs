@@ -15,7 +15,7 @@
   "prometheusURL": "http://prometheus.snowops.localhost",
   "kubectl": {
     "get configmap/supply-chain-images --namespace supply-chain -o jsonpath={.data.candidate}": {
-      "out": "localhost:30500/go-api@sha256:8e597810e1a07854722827890a8315a92e8f3d19d82cf7fcff0c68b74f519aca"
+      "out": "localhost:30500/go-api@sha256:8f763f2716c125325ef17b9b0e45fdc60c83159f3886cc6c3e0abe5d9c23ef7d"
     },
     "get deployment/kyverno-admission-controller --namespace kyverno -o jsonpath={.status.readyReplicas}": {
       "out": "1"

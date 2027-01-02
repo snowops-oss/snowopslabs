@@ -1,5 +1,5 @@
 name: volume-permission-denied
-verified: false
+verified: true
 displayName: "Running and never Ready: the release that keeps an archive"
 description: "Today's release of {{.WorkloadName}} adds a container that keeps an archive on a disk, and the old archive was restored to that disk first. The rollout replaced the old pod and has not finished since, so {{.WorkloadName}} serves nobody. The new pod has a node, its disk is attached, and every container in it is Running with no restarts. The same release works in the test environment, where the disk started empty."
 category: storage
